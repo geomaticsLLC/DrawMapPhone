@@ -207,3 +207,15 @@ PENALTY_CLASSES=Private,Gated
 PENALTY_FACTOR=3
 DEFAULT_SPEED_MPH=25
 SNAP_TOLERANCE_M=1
+
+'---------------- Tools > Show > What's Here: what is listed for a layer at the spot tapped.
+'LAYERn_WHATS_HERE=FIELD, FIELD:word before it ...  CALC_ACRES is the area calculated from the shape.  Without it: the layer's MapTip, else a name field.
+'LAYERn_WHATS_HERE_LABEL is the word at the start of the line (else the Shape file's name).
+LAYER4_WHATS_HERE_LABEL=Nearest street
+LAYER8_WHATS_HERE_LABEL=Building
+LAYER9_WHATS_HERE_LABEL=Parcel
+LAYER9_WHATS_HERE=Property_L, LinkID:Map-Block-Lot, LUZone:Zone, CALC_ACRES
+LAYER10_WHATS_HERE_LABEL=Flood zone
+LAYER11_WHATS_HERE_LABEL=Conserved land
+LAYER12_WHATS_HERE_LABEL=General zone
+LAYER13_WHATS_HERE_LABEL=Town
