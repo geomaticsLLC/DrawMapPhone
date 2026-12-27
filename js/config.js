@@ -85,13 +85,13 @@
 //   LAYERn_MIN_SCALE       The layer is drawn only at this many feet to the inch or more (zoomed out).
 //   LAYERn_MAX_SCALE       The layer is drawn only at this many feet to the inch or less (zoomed in),
 //                          e.g. 2000 for parcels.  Outside its scales a layer is not drawn, labelled,
-//                          identified or MapTipped, and its legend name is gray.  As DrawMapPC2.
+//                          identified or MapTipped, and its legend name is gray.  As DrawMapPC.
 //   LAYER_ORDER_BOTTOM_TO_TOP  The drawing order as layer numbers, e.g. 10,8,3,7,4,5,2,1,6,9: the first
 //                          is drawn first (at the bottom), the last on top.  The legend lists the
 //                          layers the other way round, the top layer in its first row.  Numbers above
 //                          NUM_LAYERS_TO_DISPLAY are left out; layers not listed are drawn first,
 //                          under the others, highest number first.  Default: the highest-numbered
-//                          layer first, so LAYER1 ends up on top.  As DrawMapPC2.
+//                          layer first, so LAYER1 ends up on top.  As DrawMapPC.
 //   MAP_BACKGROUND_COLOR   Map background color, written the same way.  Default WHITE.
 //   LOWER_LEFT_LAT_LON     One corner of the extract box: Lat,Lon in decimal degrees.
 //   UPPER_RIGHT_LAT_LON    The opposite corner.  If both are left out, the whole Shape files

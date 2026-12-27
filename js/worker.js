@@ -9,8 +9,8 @@
 // Coordinates follow the desktop DrawMap: X = Lon, Y = Lat; Shape files in UTM are converted
 // with the zone from the .PRJ file (zone 19 if none); a pair is UTM when Y > 90 and |X| > 180.
 
-import { numberOf, normalizeValue, applyFormat } from './config.js?v=72';
-import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=72';
+import { numberOf, normalizeValue, applyFormat } from './config.js?v=73';
+import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=73';
 
 const WHOLE_WORLD = { minX: -180, minY: -90, maxX: 180, maxY: 90 };
 const CHUNK = 8 * 1024 * 1024;          // Bytes read from a Shape file at a time.
@@ -155,7 +155,7 @@ class StreamReader {
 // not from the network.  files.json (always asked for again) gives each one's hash (see tools/make-manifest.ps1); a copy is
 // stored under the file's address and hash, so a changed file is downloaded again.  Without room or storage, or without a
 // hash, the file is read from the network each time.
-const STORE = 'drawmap-phone2-data';
+const STORE = 'drawmap-phone-data';
 
 /** Open a file on the web to read all of it: {reader, fromKept, finish()}.  A whole file comes compressed (about half the size); pieces do not. */
 async function openWhole(desc) {
@@ -1304,7 +1304,7 @@ function stampPoints(ctx, L, v, dot, color, shape) {
 // the panel.  The distance is measured to the edge of the symbol or line, so a click on a point
 // drawn on top of a line selects the point; ties go to the lower layer number.  A click inside a
 // polygon counts as insidePx from it, so a point or line closer than that still wins; inside
-// several polygons, the smallest one wins (as DrawMapPC2's NearestFeature).
+// several polygons, the smallest one wins (as DrawMapPC's NearestFeature).
 function nearest(m) {
   self.postMessage({ type: 'nearestResult', id: m.id, result: findNearest(m.view, m.x, m.y, m.halves, m.preferPx || 0, m.hidden, m.insidePx || 0) });
 }
@@ -1976,7 +1976,7 @@ async function idTest(m) {
 }
 
 // ======================================================================================
-// profile (Distance, the Profile button; as DrawMapPC2's MainForm.Profile.vb ProfileCrossings):
+// profile (Distance, the Profile button; as DrawMapPC's MainForm.Profile.vb ProfileCrossings):
 // where the drawn line m.path ([lon, lat, lon, lat, ...]) crosses the lines of layer m.k (a layer
 // with INDEX_FIELD, whose value is each line's elevation), in order along the line.  m.segFeet
 // holds each drawn segment's length in feet (geodetic, as the Distance window measures it).
@@ -2030,7 +2030,7 @@ function profile(m) {
 }
 
 // ======================================================================================
-// pointHeight (Tools > Show > Elevation; as DrawMapPC2's MainForm.Elevation.vb): the height at
+// pointHeight (Tools > Show > Elevation; as DrawMapPC's MainForm.Elevation.vb): the height at
 // (m.lat, m.lon), from the contours of layer m.k (a layer with INDEX_FIELD).  Looks from the point
 // in 72 directions, up to HEIGHT_REACH_FT, for the first contour each way: those are the contours
 // around the point.  The height is in proportion between the nearest one and the nearest one with
@@ -2090,7 +2090,7 @@ function pointHeight(m) {
 }
 
 // ======================================================================================
-// countBox (Tools > Show > Count in Box, as DrawMapPC2's MainForm.Count.vb): the features of
+// countBox (Tools > Show > Count in Box, as DrawMapPC's MainForm.Count.vb): the features of
 // each layer in m.layers that have any part inside m.box (lon/lat), with the totals of the
 // layer's COUNT_SUM fields, for the layer and for each value of its COUNT_GROUP field.  The
 // field values are read from the .DBF file once (all records, in large pieces) and kept.

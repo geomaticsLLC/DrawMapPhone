@@ -1,8 +1,8 @@
-# DrawMapPhone2
+# DrawMapPhone
 
-DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMapPhone2/?data=maine
+DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMapPhone/?data=maine
 
-It is the [DrawMapWeb2 web page](https://github.com/geomaticsLLC/DrawMapWeb2) made for touch screens. It draws the
+It is the [DrawMapWeb web page](https://github.com/geomaticsLLC/DrawMapWeb) made for touch screens. It draws the
 same layers, except the lakes, rivers and small streams, with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Route).
 The point symbols (`LAYERn_SYMBOL_TYPE`) are `DOT`, `SQUARE`, `TRIANGLE`, `DIAMOND`, `CROSS` and `STAR`.
 
@@ -17,7 +17,7 @@ LAYER1_COLOR_FIELD=ELEV
 LAYER1_COLOR_RANGES=0-100:BLUE, 100-500:GREEN, 500+:RED
 ```
 
-All the rules are in the [DrawMapWeb2 README](https://github.com/geomaticsLLC/DrawMapWeb2#colors-by-value-color_field).
+All the rules are in the [DrawMapWeb README](https://github.com/geomaticsLLC/DrawMapWeb#colors-by-value-color_field).
 
 ## Using it
 
@@ -42,10 +42,10 @@ All the rules are in the [DrawMapWeb2 README](https://github.com/geomaticsLLC/Dr
 | Elevation | With a contour layer (such as the Biddeford 2 ft contours in the Maine map): **Tools ▾** → **Show** → **Elevation**, then tap a spot. Its height, worked out from the nearest contours around it, shows at the top of the map, for example `about 41.3 ft (between the 40 and 42 ft contours)`; a yellow dot marks the spot. It works at any zoom, also when the contours are not drawn. Outside the contours the height is not known. It stays on for the next tap; **Cancel** in that box ends it. |
 | Street View | **Tools ▾** → **Show** → **Street View**, then tap a street: Google Street View opens (in a new tab, or the Google Maps app) at the point on the street nearest the tap. It stays on for the next tap (it has a check mark in the list); choose it again to stop. A tap away from every street says so in the status bar. Some browsers (Safari on the iPhone) hold the new tab back, because finding the street takes a moment after the tap; then an **Open Street View** button shows under the prompt, and tapping it opens Street View there. Only that point is sent to Google. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
-| Which layer is on top | The legend lists the layers in the reverse order they are drawn: the layer on top of the Legend list is drawn last, topmost, and the layer at the bottom of the Legend list is drawn first, bottommost. The order is set with `LAYER_ORDER_BOTTOM_TO_TOP` in the CFG, whatever the LAYERn numbers. To change it on the phone, hold a layer's row in the legend and drag it up or down: a black line shows where it will go, and the layer moves there when you lift your finger. The phone remembers it; drag it back to undo. See the DrawMapWeb2 README. |
+| Which layer is on top | The legend lists the layers in the reverse order they are drawn: the layer on top of the Legend list is drawn last, topmost, and the layer at the bottom of the Legend list is drawn first, bottommost. The order is set with `LAYER_ORDER_BOTTOM_TO_TOP` in the CFG, whatever the LAYERn numbers. To change it on the phone, hold a layer's row in the legend and drag it up or down: a black line shows where it will go, and the layer moves there when you lift your finger. The phone remembers it; drag it back to undo. See the DrawMapWeb README. |
 | Hide the legend | Tap **LEGEND** (the title row, with its small arrow): the legend folds away to that row. Tap it again to open it. The phone remembers it. |
 | Shorten the legend | Tap the small arrow left of a layer's name: its list of colors is hidden and only the name shows, while the layer stays on the map. Tap it again to show the list. The phone remembers it. |
-| Layers shown only when zoomed in | A layer with `LAYERn_MAX_SCALE` (or `_MIN_SCALE`) in the CFG is drawn only at those scales; outside them its name in the legend is gray, and ID and MapTips skip it. See the DrawMapWeb2 README. |
+| Layers shown only when zoomed in | A layer with `LAYERn_MAX_SCALE` (or `_MIN_SCALE`) in the CFG is drawn only at those scales; outside them its name in the legend is gray, and ID and MapTips skip it. See the DrawMapWeb README. |
 | Get a new version | When a new version is published, a yellow bar at the top says **A new version of DrawMap (YYYYMMDD:HH) is ready**: tap **Reload** to load it, or **Later**. |
 | See which version you have | **Tools ▾** → **How to use DrawMap Phone**: the last line gives the date and hour it was published (`YYYYMMDD:HH`), for example `20261220:08`; a second release in the same hour ends in `.1`, the next in `.2`. If it is earlier than the latest release, reload the page. (The computer versions show theirs with the `V` key.) |
 | Help | **Tools ▾** → **How to use DrawMap Phone** (the last entry in the list). Its last line gives the version. |
@@ -66,7 +66,7 @@ All the rules are in the [DrawMapWeb2 README](https://github.com/geomaticsLLC/Dr
 - Copying a location from Google Maps: in the Google Maps app, touch and hold the spot. A pin
   drops and its latitude and longitude (for example `43.49260, -70.45340`) appear in the search
   box at the top; tap them in the panel below to copy them. On a computer, right-click the spot
-  instead and click the first line of the menu. Then in DrawMapPhone2 tap **Tools ▾** → **Find** → **Lat-Lon…**, paste into **Latitude** and tap **Go to**: the map centers on that spot at its
+  instead and click the first line of the menu. Then in DrawMapPhone tap **Tools ▾** → **Find** → **Lat-Lon…**, paste into **Latitude** and tap **Go to**: the map centers on that spot at its
   current scale. (Google's **Share** link does not hold the location, so copy the numbers.)
 
 The toolbar is one row of joined buttons, 32 pixels high: Full, +, −, ◀ Prev, Next ▶, ID and **Tools ▾** (on narrow
@@ -77,11 +77,11 @@ Street names are shown along the roads, in black, when you zoom in to 500 feet t
 the screen or closer. To keep the map readable, labels go on the longest straight stretches, overlapping
 labels are left out, and a name is not repeated within about 3 inches. The layer settings are
 `LAYERn_LABEL_FIELDS` (for example `StreetName,Suffix`, joined with spaces) and
-`LAYERn_LABEL_SCALE` (feet to the inch: 500 for Maine, default 200), as in the DrawMapWeb2 web page.
+`LAYERn_LABEL_SCALE` (feet to the inch: 500 for Maine, default 200), as in the DrawMapWeb web page.
 `LAYERn_LABEL_POSITION=ON_INDEX` puts contour numbers in the index contours instead, in the line's
 color with a gap in the line (`ON_LINE`: in every line; `ABOVE`: the default).
 `LAYERn_HIGHLIGHT` (for example `302+:ORANGE:Over 300 ft`) draws a see-through band under the lines
-whose value is in its ranges, as in the DrawMapWeb2 web page.
+whose value is in its ranges, as in the DrawMapWeb web page.
 
 MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows when the mouse rests
 on it; the phone has no mouse, so a tap shows it. With no tool on, tap a road or a
@@ -91,14 +91,14 @@ the next touch or when the map moves; a double-tap still zooms in. **Tools ▾ �
 when a layer has `LAYERn_MAPTIP`) lists those layers with a check mark for each one that is on, and
 **All On** and **All Off**; the speech bubble after the check box in the legend does the same (gold: on,
 white with a red slash: off). The choice is kept in the phone's browser, one set per data set. The
-settings are in the [DrawMapWeb2 README](https://github.com/geomaticsLLC/DrawMapWeb2#maptips-maptip).
+settings are in the [DrawMapWeb README](https://github.com/geomaticsLLC/DrawMapWeb#maptips-maptip).
 
 Route and the two time areas use the road network file (`ME_E911ROADS.rgraph`, about 31 MB) built by the Windows DrawMap.
 It is downloaded the first time one of them is chosen, not when the map opens.
 
 The phone has no keyboard, so it has no keyboard shortcuts and no **Shortcuts…** entry in its Tools list.
-The computer versions (DrawMapPC and DrawMapWeb2) have both: see
-[Keyboard shortcuts](https://github.com/geomaticsLLC/DrawMapWeb2#keyboard-shortcuts) in the DrawMapWeb2 README.
+The computer versions (DrawMapPC and DrawMapWeb) have both: see
+[Keyboard shortcuts](https://github.com/geomaticsLLC/DrawMapWeb#keyboard-shortcuts) in the DrawMapWeb README.
 
 Bookmarks, markups, the layers turned off or folded in the legend and the last map view are kept in the phone's
 browser, one set per data set. The map opens where you left it. They are not shared with the
@@ -110,13 +110,13 @@ NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read
 ## Flood zones and conserved lands
 
 The Maine map has the FEMA flood zones (LAYER11) and the conserved lands (LAYER12) of the whole state, with the same colors, order and MapTips as
-DrawMapPC and DrawMapWeb2. They lie under all the other layers. Tap a layer's check box in the legend to turn it off.
+DrawMapPC and DrawMapWeb. They lie under all the other layers. Tap a layer's check box in the legend to turn it off.
 The flood zones are a general picture, not an official flood determination: use the FEMA map for that.
 
 ## Data
 
-This site has no map data of its own. `?data=maine` reads the files published with the DrawMapWeb2
-page (`DrawMapWeb2/data/maine/`; this site's `data/maine/files.json`, written by
+This site has no map data of its own. `?data=maine` reads the files published with the DrawMapWeb
+page (`DrawMapWeb/data/maine/`; this site's `data/maine/files.json`, written by
 `tools\make-manifest.ps1`, lists them with their addresses there), so both sites always show the
 same data: update the data there only, then run `tools\make-manifest.ps1` here. The phone downloads the .shp files (218 MB for Maine, about 100 MB as
 GitHub sends them compressed), so Wi-Fi is better than a cellular connection the first time. The .shx files are not used.
@@ -134,7 +134,7 @@ ID and MapTips read only the one record they need from the .dbf file, but the fi
 street names for the labels come from a small names file, `ME_E911ROADS.labels` (about 0.8 MB),
 written by the Windows DrawMap, so the roads .dbf file is not downloaded to draw the labels.
 
-The one file kept here is `data/maine/DrawMap_LinesAndPoints.txt`: it wins over the DrawMapWeb2 copy,
+The one file kept here is `data/maine/DrawMap_LinesAndPoints.txt`: it wins over the DrawMapWeb copy,
 so the phone's settings can differ from the web page's. Like that copy it has a commented-out stub
 line (starting with an apostrophe) for each newer setting, for every layer, for example
 `'LAYER1_MAPTIP_FORMAT={RD1} & {RD2}`, `'LAYER1_MIN_SCALE=` and `'LAYER1_MAX_SCALE=`; they change
@@ -143,7 +143,7 @@ so it reads the `COUNT_GROUP` and `COUNT_SUM` stubs but does not use them. After
 run `tools\make-manifest.ps1` and publish.
 
 Phones cannot open folders. On a computer, **Open Folder…** on the start page opens your own folder of Shape files
-as in the DrawMapWeb2 web page.
+as in the DrawMapWeb web page.
 
 ## Testing on this computer
 
@@ -152,7 +152,7 @@ powershell -ExecutionPolicy Bypass -File tools\devserver.ps1 -Port 8768
 ```
 
 Then open http://localhost:8768/?data=maine. The test server serves the sample data from
-`..\DrawMapWeb2\data` at `/DrawMapWeb2/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
+`..\DrawMapWeb\data` at `/DrawMapWeb/data/`, as GitHub Pages does. In Edge or Chrome, press F12 and turn
 on the device toolbar (Ctrl+Shift+M) to see a phone-sized screen.
 
 After changing a .js or .css file, run `tools\set-version.ps1` so phones load the new files instead

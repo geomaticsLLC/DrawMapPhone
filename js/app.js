@@ -8,10 +8,10 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=72';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=72';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=72';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=72';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=73';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=73';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=73';
+import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=73';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -85,7 +85,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261224:11';
+const PUBLISHED = '20261227:04';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -105,7 +105,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=72', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=73', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -394,7 +394,7 @@ function layerFailed(m) {
 /** Put a layer's new count in the status bar text; the progress bar goes when no layer is still to come. */
 function layerCountChanged(before, after) {
   loadStatus = loadStatus.replace(before, after);
-  ui.status.textContent = ui.status.textContent.replace(before, after);
+  setStatus(ui.status.textContent.replace(before, after));
   if (!data.layers.some((l) => l.pending)) ui.progress.hidden = true;
 }
 
@@ -866,7 +866,7 @@ function findItemText(label) {
 }
 
 /**
- * After loading: the Find items in the Tools list, as DrawMapPC2: Address..., Street... and
+ * After loading: the Find items in the Tools list, as DrawMapPC: Address..., Street... and
  * Intersection... first (greyed out when the config file has none), then any other lookup, in
  * LOOKUP_ORDER / ADDRESS_ORDER.  Each asks for the text, then lists the matches (indexes are built
  * on first use).
@@ -1430,8 +1430,8 @@ function setLegendFolded(folded) {
 }
 
 const LEGEND_TITLE = 'LEGEND';
-const LEGEND_ROW_SCALE = 1;             // A legend row is this much of the text's line height (0.8 in DrawMapPC2 and DrawMap Web; a full line here, so a finger can hit a row's check box).
-const LEGEND_FONT_SCALE = 0.85;         // The legend's text is smaller than the rest (0.8 in DrawMapPC2 and DrawMap Web).
+const LEGEND_ROW_SCALE = 1;             // A legend row is this much of the text's line height (0.8 in DrawMapPC and DrawMap Web; a full line here, so a finger can hit a row's check box).
+const LEGEND_FONT_SCALE = 0.85;         // The legend's text is smaller than the rest (0.8 in DrawMapPC and DrawMap Web).
 function drawLegend(R) {
   legendRows = cfg ? cfg.layers.map(() => null) : [];
   legendTitleRect = null;
@@ -1812,7 +1812,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=72', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=73', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -1930,7 +1930,7 @@ function positionRouteBox() {
 
 /**
  * Export to Google (under the route's text): open Google Maps driving directions in a new tab from
- * the route's start, through its stops, to its end (as DrawMapPC2).
+ * the route's start, through its stops, to its end (as DrawMapPC).
  */
 const GOOGLE_MAX_STOPS = 9;             // Waypoints a Google Maps directions link takes.
 function exportRouteToGoogle() {
@@ -2139,7 +2139,7 @@ function drawRouteDot(p, color, radius = 6) {
   ctx.stroke();
 }
 
-// ---- Show > Area within time limit, and Area by time rings (as DrawMapPC2) ----
+// ---- Show > Area within time limit, and Area by time rings (as DrawMapPC) ----
 // Area within time limit: tap a point, then type one or more numbers of minutes (for example 5,
 // 10, 15): the roads that can be reached from it in each time are shaded green, orange, red,
 // purple and blue.  Area by time rings: tap a point, then tick 5 to 10 and/or 10 to 15 minutes:
@@ -3102,7 +3102,7 @@ function drawCheckBox(x, y, size, checked) {
 // (default the LEGEND box's white at 78%), with the LEGEND box's thin border.  It goes at the next
 // touch, when the map moves or zooms; a tap near another feature shows that one, a double-tap
 // still zooms in.  Only the record tapped is read from the .DBF (see mapTip in worker.js).  As
-// DrawMapWeb2, where the mouse resting on a feature shows it.
+// DrawMapWeb, where the mouse resting on a feature shows it.
 // Each MAPTIP layer's MapTips are switched on or off with the speech bubble in its legend row or
 // with Tools > MapTips (one entry per layer, All On, All Off); the switches are kept in this
 // browser for each data folder, like the layers' own on/off.  Every MAPTIP layer starts on.
@@ -3424,7 +3424,7 @@ function newBookmark() {
 }
 
 
-// ---- Mark Here (as DrawMapPC2): the Bookmarks panel's Mark Here saves the view under the next
+// ---- Mark Here (as DrawMapPC): the Bookmarks panel's Mark Here saves the view under the next
 // number and marks the center of the map with that number in a red circle.  The numbers go up
 // from one visit to the next: the next number is kept with the marks in this browser.
 let marks = { next: 1, points: {} };    // points: {name: [lon, lat]}.
@@ -4209,7 +4209,7 @@ async function openSample(name) {
 }
 $('btnSample').onclick = () => openSample('maine');
 
-// ---- Elevation profile (Distance, the Profile button under End; as DrawMap Web and DrawMapPC2) ----
+// ---- Elevation profile (Distance, the Profile button under End; as DrawMap Web and DrawMapPC) ----
 // Tap a line with Distance, then tap Profile: the heights along the line are read from the
 // contour layer (the first line layer with LAYERn_INDEX_FIELD, whose field holds each line's
 // elevation).  Every place where the line crosses a contour is a point of the profile: its
@@ -4502,7 +4502,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=72');
+    const m = await import('./testhooks.js?v=73');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
@@ -4584,3 +4584,6 @@ function showVersionNotice(date) {
 setTimeout(checkForNewVersion, 5000);
 setInterval(checkForNewVersion, VERSION_CHECK_MS);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForNewVersion(); });
+
+// The data files this browser kept under the address the page had before 2026-12-27 are of no use now.
+if (window.caches) caches.delete('drawmap-phone2-data').catch(() => {});

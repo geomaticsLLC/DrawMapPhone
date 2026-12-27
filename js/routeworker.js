@@ -10,8 +10,8 @@
 //   routeTest  {n}                       -> {lines}  counts and timings only, never street names
 //   driveTimeTest {n}                    -> {lines}  counts and timings only
 
-import { parseGraph, Router, FLAG_EXCLUDED } from './routing.js?v=72';
-import { utmToLatLon, latLonToUtm } from './geo.js?v=72';
+import { parseGraph, Router, FLAG_EXCLUDED } from './routing.js?v=73';
+import { utmToLatLon, latLonToUtm } from './geo.js?v=73';
 
 const MAX_SNAP_METERS = 1000;         // A click farther than this from every drivable road is refused.
 let graph = null, router = null, zone = 0;
@@ -184,7 +184,7 @@ function driveTime(fromPt, minutes) {
 /**
  * driveRings: Area by time rings.  For each ring end m (10 or 15 minutes) the parts of the roads
  * reached within m minutes but not within m - 5: the band has fromMinutes = m - 5.  Otherwise as
- * driveTime().  The same as DriveRings in DrawMapPC2's RouteService.vb.
+ * driveTime().  The same as DriveRings in DrawMapPC's RouteService.vb.
  */
 const RING_MINUTES = 5;
 function driveRings(fromPt, minutes) {
