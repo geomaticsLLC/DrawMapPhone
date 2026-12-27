@@ -2,7 +2,7 @@
     {
         "name":  "DrawMap_LinesAndPoints.txt",
         "kind":  "file",
-        "size":  6049
+        "size":  6314
     },
     {
         "name":  "Biddeford_2ft_Contours.colors",
@@ -431,5 +431,30 @@
         "kind":  "file",
         "size":  64108,
         "url":  "/DrawMapWeb/data/maine/Parcels.shx"
+    },
+    {
+        "name":  "Riverwalk_and_Eastern_Trail.dbf",
+        "kind":  "file",
+        "size":  2100,
+        "url":  "/DrawMapWeb/data/maine/Riverwalk_and_Eastern_Trail.dbf"
+    },
+    {
+        "name":  "Riverwalk_and_Eastern_Trail.prj",
+        "kind":  "file",
+        "size":  505,
+        "url":  "/DrawMapWeb/data/maine/Riverwalk_and_Eastern_Trail.prj"
+    },
+    {
+        "name":  "Riverwalk_and_Eastern_Trail.shp",
+        "kind":  "file",
+        "size":  6276,
+        "url":  "/DrawMapWeb/data/maine/Riverwalk_and_Eastern_Trail.shp",
+        "hash":  "f2ac59542fd88241"
+    },
+    {
+        "name":  "Riverwalk_and_Eastern_Trail.shx",
+        "kind":  "file",
+        "size":  180,
+        "url":  "/DrawMapWeb/data/maine/Riverwalk_and_Eastern_Trail.shx"
     }
 ]
