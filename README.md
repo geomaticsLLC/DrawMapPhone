@@ -97,7 +97,7 @@ Route and the two time areas use the road network file (`ME_E911ROADS.rgraph`, a
 It is downloaded the first time one of them is chosen, not when the map opens.
 
 The phone has no keyboard, so it has no keyboard shortcuts and no **Shortcuts…** entry in its Tools list.
-The computer versions (DrawMapPC2 and DrawMapWeb2) have both: see
+The computer versions (DrawMapPC and DrawMapWeb2) have both: see
 [Keyboard shortcuts](https://github.com/geomaticsLLC/DrawMapWeb2#keyboard-shortcuts) in the DrawMapWeb2 README.
 
 Bookmarks, markups, the layers turned off or folded in the legend and the last map view are kept in the phone's
@@ -110,7 +110,7 @@ NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read
 ## Flood zones and conserved lands
 
 The Maine map has the FEMA flood zones (LAYER11) and the conserved lands (LAYER12) of the whole state, with the same colors, order and MapTips as
-DrawMapPC2 and DrawMapWeb2. They lie under all the other layers. Tap a layer's check box in the legend to turn it off.
+DrawMapPC and DrawMapWeb2. They lie under all the other layers. Tap a layer's check box in the legend to turn it off.
 The flood zones are a general picture, not an official flood determination: use the FEMA map for that.
 
 ## Data
