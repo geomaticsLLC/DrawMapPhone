@@ -8,10 +8,11 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange } from './config.js?v=76';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=76';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=76';
-import { polygonAreaSqMeters, areaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=76';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=77';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=77';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=77';
+import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=77';
+import { screenCanvas, pagePdf } from './savepdf.js?v=77';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -33,7 +34,7 @@ const HELP_TEXT =
   'Move the map: drag it with one finger.\n' +
   'Zoom: spread two fingers to zoom in, pinch them to zoom out; double-tap to zoom in; or use + and −.\n' +
   'Full: shows the whole map again.\n' +
-  'ID: tap it, then tap near a road or a point, or inside a polygon, to see its record.  Close keeps ID on for the next tap; Cancel, or ID again, stops it.\n' +
+  'ID: tap it, then tap near a road or a point, or inside a polygon, to see its record; for a polygon the area calculated from its shape comes first.  Tap the heading Field or Value to sort the list: increasing, decreasing, then the file\'s order.  Copy puts the whole list on the clipboard, to paste into a message or a spreadsheet.  Close keeps ID on for the next tap; Cancel, or ID again, stops it.\n' +
   '◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
   'Show my location (in Tools, or the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
   'The browser asks once whether this page may use your location.  Tap it again to update.\n' +
@@ -76,6 +77,8 @@ const HELP_TEXT =
   '  Markups…: your own points and lines with a text, drawn in magenta.  New… asks Point or Line and the text; ' +
   'then tap the spot (a line: tap its points, then Done).  Tap a markup in the list to go to it at the scale it was made at; ' +
   'Delete removes the one picked.  Markups are kept in this browser on this phone.\n' +
+  '  Save screen as PDF: saves the whole screen as it is now, the map with its legend and any box open on it (a record, a route list, a profile), as a one-page PDF file.  ' +
+  'Open the box first, then choose this.  It goes to the browser\'s downloads; from there you can print it or send it.\n' +
   '  How to use DrawMap Phone: this help.\n' +
   'The legend: tap a layer to turn it off or on; an unchecked layer\'s colors are folded away.  Hold a layer and drag it up or down to change which layer is drawn on top (the top row is on top); drag it back to undo.\n' +
   'Tap LEGEND (the title, with its small arrow) to fold the legend away to its title row; tap it again to open it.  The phone remembers it.\n' +
@@ -87,14 +90,14 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261227:07.2';
+const PUBLISHED = '20261227:22';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
   full: $('btnFull'), zoomIn: $('btnZoomIn'), zoomOut: $('btnZoomOut'),
   prev: $('btnPrev'), next: $('btnNext'),
   id: $('btnId'), measure: $('btnMeasure'), zoomLabel: $('zoomLabel'),
-  bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'), markups: $('btnMarkups'),
+  bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'), markups: $('btnMarkups'), savePdf: $('btnSavePdf'),
   tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'), measureEnd: $('measureEnd'), measureProfile: $('measureProfile'), streetViewOpen: $('streetViewOpen'),
   measureLive: $('measureLive'),
   route: $('btnRoute'), multiStop: $('btnMultiStop'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
@@ -107,7 +110,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=76', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=77', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -505,7 +508,7 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.google, ui.streetView, ui.whatsHere, ...ui.pans]) b.disabled = !loaded;
+  for (const b of [ui.full, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.savePdf, ui.google, ui.streetView, ui.whatsHere, ...ui.pans]) b.disabled = !loaded;
   ui.elevation.disabled = !loaded || profileLayer() < 0;        // Elevation needs a contour layer.
   for (const b of [ui.route, ui.multiStop, ui.driveTime, ui.rings]) b.disabled = !(loaded && cfg && cfg.routing);
   $('btnLocate').hidden = !loaded;
@@ -1765,6 +1768,21 @@ function copyTextOldWay(text) {
   return ok;
 }
 
+/** A message that closes by itself after ms milliseconds (or with OK). */
+let noteTimer = 0;
+function showTimedNote(text, ms, title, onCancel) {
+  const dlg = $('noteDlg');
+  $('noteTitle').textContent = title;
+  $('noteText').textContent = text;
+  $('noteCancel').textContent = onCancel ? 'Cancel' : 'OK';
+  $('noteCancel').title = onCancel ? `End ${title}` : 'Close this message';
+  clearTimeout(noteTimer);
+  dlg.oncancel = () => { dlg.returnValue = 'cancel'; };              // Esc.
+  dlg.onclose = () => { if (dlg.returnValue === 'cancel' && onCancel) onCancel(); };
+  if (!dlg.open) { dlg.returnValue = ''; dlg.showModal(); }
+  noteTimer = setTimeout(() => { if (dlg.open) dlg.close('timeout'); }, ms);
+}
+
 /** Center the map on (lat, lon) at the current scale and mark it with the pale yellow dot. */
 function goToLatLon(lat, lon) {
   goTo = { lat, lon };
@@ -1816,7 +1834,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=76', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=77', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2398,20 +2416,51 @@ async function identify(p) {
   showRecord(sel, rec);
 }
 
+// The ID window's headings Field and Value sort its list: increasing, then decreasing, then back to
+// the order of the file.  The next record is shown in the same order until the page is closed.
+let recordSort = { column: -1, down: false };      // column: 0 = Field, 1 = Value, -1 = the file's order.
+
 function showRecord(sel, rec) {
   $('recordTitle').textContent = `DBF Record ${sel.record.toLocaleString()}`;
   $('recordInfo').textContent = `${cfg.layers[sel.layerIndex].displayName}\n` +
     `Record ${sel.record.toLocaleString()}   Lat ${sel.lat.toFixed(6)}   Lon ${sel.lon.toFixed(6)}` +
     (rec.deleted ? '\n(This record is marked as deleted in the .DBF file.)' : '');
-  const body = $('recordTable').tBodies[0];
-  body.innerHTML = '';
-  for (const f of rec.fields) {
-    const tr = body.insertRow();
-    tr.insertCell().textContent = f.name;
-    tr.insertCell().textContent = f.value;
-  }
+  // Polygons: the area calculated from the shape (not from the .DBF file) comes first.
+  const sqMeters = sel.parts && /^POLYGON/.test(data.layers[sel.layerIndex].shapeType) ? featureAreaSqMeters(sel.parts) : 0;
+  const rows = rec.fields.map((f) => [f.name, f.value]);
+  const areaRows = sqMeters > 0 ? 1 : 0;
+  if (areaRows) rows.unshift(['Calculated area', featureAreaText(sqMeters)]);
+  const headings = [...$('recordTable').tHead.rows[0].cells];
+  const showRows = () => {
+    const body = $('recordTable').tBodies[0];
+    body.innerHTML = '';
+    for (const [name, value] of sortRecordRows(rows, areaRows, recordSort)) {
+      const tr = body.insertRow();
+      tr.insertCell().textContent = name;
+      tr.insertCell().textContent = value;
+    }
+    headings.forEach((th, c) => {
+      const on = recordSort.column === c;
+      th.setAttribute('aria-sort', !on ? 'none' : recordSort.down ? 'descending' : 'ascending');
+      th.querySelector('span').textContent = !on ? '' : recordSort.down ? '\u25BC' : '\u25B2';
+    });
+  };
+  headings.forEach((th, c) => {
+    th.querySelector('button').onclick = () => {
+      if (recordSort.column !== c) recordSort = { column: c, down: false };
+      else if (!recordSort.down) recordSort = { column: c, down: true };
+      else recordSort = { column: -1, down: false };
+      showRows();
+    };
+  });
+  showRows();
   $('recordCopy').onclick = () => {
-    navigator.clipboard.writeText(rec.fields.map((f) => `${f.name}\t${f.value}`).join('\n')).catch(() => {});
+    // The headings, then every row in the order shown, with a tab between the columns.
+    const text = [['Field', 'Value'], ...sortRecordRows(rows, areaRows, recordSort)].map((r) => r.join('\t')).join('\n');
+    const done = () => showTimedNote(`All ${rows.length.toLocaleString()} data rows were copied to the clipboard.\nThey replaced what was previously there.`, 3000, 'Copy');
+    const oldWay = () => (copyTextOldWay(text) ? done() : showMessage('Copy', 'This browser did not allow copying.'));
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, oldWay);
+    else oldWay();
   };
   // Close keeps ID on for the next tap; Cancel (or Esc) ends ID.
   const dlg = $('recordDlg');
@@ -2832,11 +2881,11 @@ $('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap
 
 // Choosing a tool (ID, or a tool in the Tools list) ends the other tools; its own tap
 // (handled first) turned it on or off.  Zoom, pan, Prev, Next, Show my location, Follow my location, Launch Google Map,
-// Manage Bookmarks (it only moves the map) and the help do not.
+// Manage Bookmarks (it only moves the map), Save screen as PDF and the help do not.
 $('toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || b === ui.tools) return;
-  const notTools = [ui.google, ui.bookmarks, $('btnLocateMenu'), $('btnFollow'), $('btnHelp')];
+  const notTools = [ui.google, ui.bookmarks, ui.savePdf, $('btnLocateMenu'), $('btnFollow'), $('btnHelp')];
   if (b === ui.id || (b.closest('#toolsMenu') && !notTools.includes(b) && !b.classList.contains('subHead') && !b.closest('#mapTipItems'))) endOtherTools(b);
 });
 
@@ -4026,6 +4075,39 @@ for (const w of ui.toolsMenu.querySelectorAll('.subWrap')) {
 // Bookmarks (in the Tools list) replaces the list with the bookmark list.
 ui.bookmarks.onclick = () => { if (!data) return; closeToolsMenu(); openBookmarkMenu(); };
 ui.markups.onclick = openMarkupsPanel;
+
+// ---- Save screen as PDF: the screen as it is, with the boxes open on it, without the Tools list (savepdf.js) ----
+const MAP_WAIT_MS = 20000;            // The map is finished first, at most this long.
+async function saveScreenPdf() {
+  if (!data || ui.savePdf.disabled) return;
+  closeToolsMenu();
+  ui.savePdf.disabled = true;
+  try {
+    const until = performance.now() + MAP_WAIT_MS;
+    for (;;) {
+      paint();                          // Now, not at the browser's next refresh; it starts drawing the map if that is still to be done.
+      if ((!renderBusy && (sameView(mapImageView, targetView()) || sameView(failedView, targetView()))) || performance.now() > until) break;
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    }
+    const page = await screenCanvas();
+    // The paper has the shape and size of the screen (96 CSS pixels to the inch), so the scale in the scale box stays true.
+    const blob = await pagePdf(page, { w: window.innerWidth / 96, h: window.innerHeight / 96 });
+    const d = new Date(), two = (n) => String(n).padStart(2, '0');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `DrawMap_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    showTimedNote(`The screen was saved as a PDF file:\n${a.download}`, 3000, 'Save screen as PDF');
+  } catch (err) {
+    showMessage('Save screen as PDF', 'The screen could not be saved: ' + err.message);
+  } finally {
+    ui.savePdf.disabled = !data;
+  }
+}
+ui.savePdf.onclick = saveScreenPdf;
 $('mkNew').onclick = newMarkup;
 $('mkDelete').onclick = deleteMarkup;
 $('mkClose').onclick = () => { $('mkPanel').hidden = true; };
@@ -4571,7 +4653,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=76');
+    const m = await import('./testhooks.js?v=77');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
