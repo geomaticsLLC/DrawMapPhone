@@ -8,11 +8,11 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=87';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=87';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=87';
-import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=87';
-import { screenCanvas, pagePdf } from './savepdf.js?v=87';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=88';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=88';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=88';
+import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=88';
+import { screenCanvas, pagePdf } from './savepdf.js?v=88';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -75,13 +75,14 @@ const HELP_TEXT =
   '  Markups…: your own points and lines with a text, drawn in magenta.  New… asks Point or Line and the text; ' +
   'then tap the spot (a line: tap its points, then Done).  Tap a markup in the list to go to it at the scale it was made at; ' +
   'Delete removes the one picked.  Markups are kept in this browser on this phone.\n' +
+  'Show, Follow and Track my Location each have a check box in Tools: checked is on, unchecked is off.  The blue dot goes away when all three are unchecked.\n' +
   'Show my Location (in Tools, or the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
-  'The browser asks once whether this page may use your location.  Tap the round button again to update; choose Show my Location in Tools again to remove the dot.\n' +
+  'The browser asks once whether this page may use your location.  Tap the round button again to update; uncheck Show my Location in Tools to remove the dot.\n' +
   'Follow my Location (in Tools): keeps the map centered on you as you move, at the scale on the screen.  Dragging the map (or going to another place) pauses it; ' +
-  'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop; the blue dot goes too (unless Track my Location is on).  ' +
+  'tap the round button to follow again.  Zooming does not pause it.  Uncheck it to stop.  ' +
   'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
   'Track my Location (in Tools): draws an orange line where you go, with its length and time in a small box.  It does not move the map; turn Follow my Location on too for that.  ' +
-  'Stop (or choosing it again) ends the recording and leaves the line on the map; Go On adds to it; Clear removes it.  ' +
+  'Stop (or unchecking it) ends the recording and leaves the line on the map; Go On adds to it; Clear removes it.  ' +
   'Export saves its points (Lat, Lon and time) as a CSV file, for Excel or ArcGIS, or a GPX file, for Google Earth or a trail app; it goes to the browser\'s downloads.  ' +
   'Nothing is recorded while the phone is locked or another app is in front: the line has a gap there.  The track is kept in this browser on this phone.\n' +
   '  Save screen as PDF: saves the whole screen as it is now, the map with its legend and any box open on it (a record, a route list, a profile), as a one-page PDF file.  ' +
@@ -97,7 +98,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261229:15.2';
+const PUBLISHED = '20261229:15.3';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -119,7 +120,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=87', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=88', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1949,7 +1950,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=87', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=88', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2971,7 +2972,7 @@ document.addEventListener('keydown', (e) => {
   else if (found) clearFound();
   else if (goTo) { goTo = null; invalidate(); }          // Lat, Lon dot.
   else if (following) stopFollow();
-  else if (myLocation) { myLocation = null; invalidate(); }   // Show my Location dot.
+  else if (showOn) stopShow();
   else return;
   e.preventDefault();
 });
@@ -4001,6 +4002,7 @@ function midwayAlong(pts) {
 // far out it zooms in to street level.  Another tap updates the position.
 const LOCATE_METERS_PER_PX = 1.5;      // Street level, per CSS pixel.
 let locating = false;
+let showOn = false;                    // The check box of Show my Location: its dot stays until it is unchecked.
 
 function showMyLocation() {
   if (!data || locating) return;
@@ -4009,18 +4011,19 @@ function showMyLocation() {
     showMessage('Show my Location', 'This browser cannot give your location to this page.');
     return;
   }
+  showOn = true;
+  showLocationBox();
   locating = true;
   $('btnLocate').classList.add('busy');
   setStatus('Finding your location…');
   navigator.geolocation.getCurrentPosition((pos) => {
     locating = false;
     showFollowState();
-    if (following) return;                                 // Follow my Location was turned on meanwhile.
+    if (following || !showOn) return;                      // Follow my Location was turned on, or Show unchecked, meanwhile.
     const lat = pos.coords.latitude, lon = pos.coords.longitude, accuracy = pos.coords.accuracy || 0;
     const box = data.searchBox;
     if (!(lon >= box.minX && lon <= box.maxX && lat >= box.minY && lat <= box.maxY)) {
-      myLocation = null;
-      invalidate();
+      stopShow();
       setStatus(`Your location (Lat ${lat.toFixed(6)}  Lon ${lon.toFixed(6)}) is outside this map.`);
       showMessage('Show my Location', 'You are outside the area of this map, so the map was not moved.');
       return;
@@ -4035,7 +4038,8 @@ function showMyLocation() {
   }, (err) => {
     locating = false;
     showFollowState();
-    if (following) return;
+    if (following || !showOn) return;
+    if (!myLocation) stopShow();                           // An update that fails leaves the dot where it was.
     setStatus('Your location was not found.');
     showMessage('Show my Location', locationErrorText(err));
   }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
@@ -4048,18 +4052,25 @@ function locationErrorText(err) {
       : 'The phone could not find your location: ' + err.message;
 }
 
-/** The blue dot is there because of Show my Location: Follow and Track, which have a dot of their own, are off. */
-const showsDotOnly = () => !!myLocation && !following && !tracking;
-
-/** Follow or Track was turned off: the dot goes too, unless the other one is still on. */
+/** The blue dot is there while Show, Follow or Track my Location is checked: called when one is turned off. */
 function clearDotIfUnused() {
   if (following || tracking) return;
+  if (showOn && (myLocation || locating)) return;
+  showOn = false;
   myLocation = null;
+  showLocationBox();
   invalidate();
 }
 
+function stopShow() {
+  showOn = false;
+  showLocationBox();
+  clearDotIfUnused();
+}
+
+const showLocationBox = () => $('btnLocateMenu').setAttribute('aria-pressed', String(showOn));
+
 function drawMyLocation() {
-  $('btnLocateMenu').setAttribute('aria-pressed', String(showsDotOnly()));
   if (!myLocation) return;
   const s = toScreen(myLocation.lon, myLocation.lat), x = s.x + dragOffset.x, y = s.y + dragOffset.y;
   const mpp = metersPerPixel(), r = 7 * dpr;
@@ -4082,12 +4093,13 @@ function drawMyLocation() {
   ctx.stroke();
 }
 $('btnLocate').onclick = showMyLocation;
+// The three check boxes in Tools: the list stays open, so the box can be seen to change.
 $('btnLocateMenu').onclick = () => {
-  closeToolsMenu();
-  if (!showsDotOnly()) { showMyLocation(); return; }
-  myLocation = null;                                       // Chosen again: the dot goes.
-  invalidate();
-  setStatus('Show my Location is off.');
+  if (!data) return;
+  if (showOn) { stopShow(); setStatus('Show my Location is off.'); return; }
+  if (!following && !locating) { showMyLocation(); return; }
+  showOn = true;                                           // Follow has the dot already, or it is on its way.
+  showLocationBox();
 };
 
 // ---- Follow my Location: keeps the map centered on the phone as it moves ----
@@ -4245,7 +4257,7 @@ document.addEventListener('visibilitychange', () => {
   if (tracking) watchTrack();
   if (following || tracking) keepScreenOn();
 });
-$('btnFollow').onclick = () => { closeToolsMenu(); toggleFollow(); };
+$('btnFollow').onclick = toggleFollow;
 
 // ---- Track my Location: draws a line where the phone goes ----
 // Works with or without Follow my Location, which is what moves the map.  A position is added to the
@@ -4416,7 +4428,7 @@ function drawTrack() {
   });
   ctx.restore();
 }
-$('btnTrack').onclick = () => { closeToolsMenu(); toggleTrack(); };
+$('btnTrack').onclick = toggleTrack;
 
 // Export: the points of the line as a file in the browser's downloads.
 //   CSV: Part (a new one after each gap), Point, Lat, Lon, Time (the phone's own time zone).
@@ -5180,7 +5192,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=87');
+    const m = await import('./testhooks.js?v=88');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }

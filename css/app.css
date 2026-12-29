@@ -220,7 +220,7 @@ body {
 #toolbar .btnRow > button + button, #toolbar .btnRow > .menuWrap { border-left: 1px solid #bbb; }
 #toolbar .btnRow > button:first-child { border-radius: 4px 0 0 4px; }
 #toolbar .btnRow > .menuWrap > button { border-radius: 0 4px 4px 0; }
-#toolbar .menuWrap:has(#toolsMenu button.toggle[id][aria-pressed="true"]:not(.boxItem)) > button { background: #cce4f7; }   /* One of its tools is on (the Settings do not count). */
+#toolbar .menuWrap:has(#toolsMenu button.toggle[id][aria-pressed="true"]:is(:not(.boxItem), #btnFollow, #btnTrack)) > button { background: #cce4f7; }   /* One of its tools is on (the Settings and Show my Location do not count). */
 #toolbar #bmMenu .bmName, #toolbar #bmMenu .bmNew { padding: 10px 14px; font-size: 15px; }
 #toolbar #bmMenu .bmDel { padding: 10px 12px; }
 .dropMenu { min-width: 240px; max-width: calc(100vw - 16px); }
