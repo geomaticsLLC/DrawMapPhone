@@ -8,11 +8,11 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=85';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=85';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=85';
-import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=85';
-import { screenCanvas, pagePdf } from './savepdf.js?v=85';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=86';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=86';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=86';
+import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=86';
+import { screenCanvas, pagePdf } from './savepdf.js?v=86';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -97,7 +97,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261229:15';
+const PUBLISHED = '20261229:15.1';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -119,7 +119,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=85', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=86', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -713,11 +713,11 @@ function paint() {
   ctx.restore();
   if (!dragging) scheduleSaveLastView();
   const R = furnitureRect();
-  const legendRight = drawLegend(R);
+  // The scale bar goes right under the legend, which moves up for it; beside a legend too tall for that (a phone on its side).
+  const legend = drawLegend(R, mapItems.scaleBar ? scaleBarHeight() + SCALEBAR_LEGEND_GAP * dpr : 0);
   placeOverview();
   if (mapItems.scaleBar) {
-    const at = scaleBarPlace(R, legendRight);
-    drawScaleBar(at.R, at.minLeft);
+    drawScaleBar(scaleBarPlace(legend.right && !legend.raised ? { ...R, left: legend.right } : R, legend.raised), legend.raised);
   }
   drawNorthArrow(R);
   placeTrackBox();
@@ -744,26 +744,23 @@ function furnitureRect() {
 }
 
 /**
- * Where the scale bar goes, {R, minLeft}: at the bottom of R, right of the legend (its right edge: legendRight) and left of the
- * scale box (without it, of the round location button).  With too little room there: below the legend if the map goes on below it,
- * else right of the legend, above the location button and the locator.
+ * Where the scale bar goes, as a rectangle: at the bottom of R, left of the zoom box, the round button and the Locator.
+ * underLegend: its left edge is the legend's.  Without the legend and with no room beside those boxes, above them.
  */
-function scaleBarPlace(R, legendRight) {
+function scaleBarPlace(R, underLegend) {
   const gap = 4 * dpr, roomy = SCALEBAR_ROOM_MM * 96 * dpr / 25.4;
   const shown = [ui.zoomLabel, $('btnLocate'), ui.overview].filter((el) => !el.hidden && el.offsetWidth > 0)
     .map((el) => ({ left: el.offsetLeft * dpr, top: el.offsetTop * dpr, bottom: (el.offsetTop + el.offsetHeight) * dpr }));
   const need = SCALEBAR_HIGH * dpr;      // The height it takes, with its margin.
-  const rightAt = (bottom, right) => shown.reduce((r, b) => (b.top - gap < bottom && b.bottom + gap > bottom - need ? Math.min(r, b.left - gap) : r), right);
-  const right = rightAt(R.bottom, R.right);
-  if (right - Math.max(R.left, legendRight) >= roomy) return { R: { ...R, right }, minLeft: legendRight };
-  if (legendRight > 0) {
-    const under = legendRows.reduce((y, r) => (r ? Math.max(y, r.y + r.h) : y), legendTitleRect ? legendTitleRect.y + legendTitleRect.h : 0);
-    const low = rightAt(H, W);
-    if (H - under > need + gap && low >= roomy) return { R: { left: 0, top: R.top, right: low, bottom: H }, minLeft: 0 };
-  }
+  const right = shown.reduce((r, b) => (b.top - gap < R.bottom && b.bottom + gap > R.bottom - need ? Math.min(r, b.left - gap) : r), R.right);
+  if (right - R.left >= roomy) return { ...R, right };
+  if (underLegend) return { ...R, right: W };
   const top = shown.reduce((y, b) => Math.min(y, b.top - gap), R.bottom);
-  return { R: { left: R.left, top: R.top, right: W, bottom: Math.max(R.top + need, top) }, minLeft: legendRight };
+  return { left: R.left, top: R.top, right: W, bottom: Math.max(R.top + need, top) };
 }
+const SCALEBAR_LEGEND_GAP = 4;           // Between the legend and the scale bar under it, CSS pixels.
+/** The height of the scale bar's white box: its text, the bar and a border of 4 pixels (see drawScaleBar). */
+const scaleBarHeight = () => 15 * dpr + 1.6 * 96 * dpr / 25.4 + 8 * dpr;
 const SCALEBAR_HIGH = 46;      // CSS pixels.
 const SCALEBAR_ROOM_MM = 45;   // Room the scale bar needs beside the zoom box (its longest bar is SCALEBAR_MAX_MM).
 
@@ -1328,18 +1325,18 @@ function niceNumber(max) {
 }
 
 /**
- * Scale bar centered at the bottom of R: 4 black/white segments in feet (under 1 mile) or miles.
- * It moves right if it would overlap the legend (minLeft = the legend's right edge).
+ * Scale bar at the bottom of R, centered: 4 black/white segments in feet (under 1 mile) or miles.
+ * underLegend: at the left instead, right under the legend.
  */
-function drawScaleBar(R, minLeft = 0) {
+function drawScaleBar(R, underLegend) {
   const mpp = metersPerPixel();
   if (!(mpp > 0)) return;
   const pxPerMm = 96 * dpr / 25.4;
   const margin = 4 * pxPerMm;
   ctx.font = uiFont();
-  const minX = minLeft > 0 ? minLeft + 3 * pxPerMm + ctx.measureText('0').width / 2 + 4 * dpr : 0;
+  const underX = R.left + margin + 4 * dpr;       // Its white box starts at the legend's left edge.
   // Shorter than SCALEBAR_MAX_MM if R has less room (keeping space for the end label).
-  const room = R.right - margin - 4 * dpr - ctx.measureText('000 miles').width / 2 - Math.max(minX, R.left + margin);
+  const room = R.right - margin - 4 * dpr - ctx.measureText('000 miles').width / 2 - (underLegend ? underX : R.left + margin);
   const maxPx = Math.max(10 * dpr, Math.min(SCALEBAR_MAX_MM * pxPerMm, room));
   const maxFeet = maxPx * mpp / 0.3048;
   let length, unit, feet;
@@ -1355,8 +1352,8 @@ function drawScaleBar(R, minLeft = 0) {
   const textH = 15 * dpr;
   const labelW = ctx.measureText(label).width;
   const maxLeft = R.right - margin - 4 * dpr - labelW / 2 - barW;
-  const x = Math.round(Math.min(Math.max((R.left + R.right - barW) / 2, minX), Math.max(minX, maxLeft)));
-  const y = Math.round(R.bottom - margin - barH);
+  const x = Math.round(underLegend ? underX : Math.min((R.left + R.right - barW) / 2, Math.max(0, maxLeft)));
+  const y = Math.round(R.bottom - margin - barH - (underLegend ? 4 * dpr : 0));
   ctx.fillStyle = 'rgba(255,255,255,0.784)';
   ctx.fillRect(x - 4 * dpr, y - textH - 4 * dpr, barW + labelW / 2 + 8 * dpr, textH + barH + 8 * dpr);
   const segW = barW / 4;
@@ -1484,12 +1481,12 @@ function setLegendFolded(folded) {
 const LEGEND_TITLE = 'LEGEND';
 const LEGEND_ROW_SCALE = 1;             // A legend row is this much of the text's line height (0.8 in DrawMapPC and DrawMap Web; a full line here, so a finger can hit a row's check box).
 const LEGEND_FONT_SCALE = 0.85;         // The legend's text is smaller than the rest (0.8 in DrawMapPC and DrawMap Web).
-function drawLegend(R) {
+function drawLegend(R, barRoom) {
   legendRows = cfg ? cfg.layers.map(() => null) : [];
   legendTitleRect = null;
   legendTipRects = cfg ? cfg.layers.map(() => null) : [];
   legendFoldRects = cfg ? cfg.layers.map(() => null) : [];
-  if (!cfg || !data || !mapItems.legend) return 0;          // Settings > Legend: hidden.
+  if (!cfg || !data || !mapItems.legend) return { right: 0, raised: false };          // Settings > Legend: hidden.
   const pxPerMm = 96 * dpr / 25.4;
   const margin = 4 * pxPerMm, pad = 4 * dpr, gap = 6 * dpr;
   const sampleW = 8 * pxPerMm;
@@ -1536,7 +1533,8 @@ function drawLegend(R) {
   const shown = legendFolded ? [] : rows;   // Folded: the title row only.
   const boxW = legendFolded ? titleBoxW : Math.max(sx + sampleW + gap + textW + pad, pad + titleW + pad, titleBoxW);
   const boxH = pad + titleH + shown.reduce((s, r) => s + r.h, 0) + pad;
-  const x0 = Math.round(R.left + margin), y0 = Math.round(R.bottom - margin - boxH);
+  const raised = barRoom > 0 && R.bottom - margin - boxH - barRoom >= 0;
+  const x0 = Math.round(R.left + margin), y0 = Math.round(R.bottom - margin - boxH - (raised ? barRoom : 0));
   ctx.fillStyle = 'rgba(255,255,255,0.784)';
   ctx.fillRect(x0, y0, boxW, boxH);
   ctx.strokeStyle = 'rgba(0,0,0,0.35)';
@@ -1608,7 +1606,7 @@ function drawLegend(R) {
     y += r.h;
   });
   drawLegendDropLine(x0, boxW);           // Dragging a row to reorder the layers.
-  return x0 + boxW;
+  return { right: x0 + boxW, raised };
 }
 
 // ======================================================================================
@@ -1951,7 +1949,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=85', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=86', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -5163,7 +5161,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=85');
+    const m = await import('./testhooks.js?v=86');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
