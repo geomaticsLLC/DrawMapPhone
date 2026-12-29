@@ -123,7 +123,7 @@ NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read
 ## Layer numbers and order
 
 The Maine map has 6 layers, in the same order as DrawMapPC and DrawMapWeb. The first is drawn on top and is the first row of the legend:
-intersections (LAYER1), roads (2), contours (3), Riverwalk and Eastern Trail (4), Clifford Park trails (5) and towns (6).
+intersections (LAYER1, drawn at 1" = 1,500 ft and closer: `LAYER1_MAX_SCALE`), roads (2), contours (3), Riverwalk and Eastern Trail (4), Clifford Park trails (5) and towns (6).
 The numbers differ from the other two apps, which have more layers, so go by the Shape file's name when you copy a setting.
 
 ## Riverwalk and Eastern Trail
