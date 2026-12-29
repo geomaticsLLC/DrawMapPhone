@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#f5f5f5">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="published" content="20261229:13.4">
+  <meta name="published" content="20261229:15">
   <title>DrawMap Phone</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffffcc'/%3E%3Cpath d='M1 12 L6 6 L10 9 L15 3' stroke='gray' stroke-width='1.5' fill='none'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='red'/%3E%3Ccircle cx='10' cy='9' r='1.6' fill='red'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/app.css?v=84">
+  <link rel="stylesheet" href="css/app.css?v=85">
 </head>
 <body>
   <div id="toolbar" role="toolbar" aria-label="Map tools">
@@ -23,7 +23,7 @@
     <button id="btnPrev" aria-label="Previous view" title="Show the previous map view again" disabled>&lt;P</button>
     <button id="btnNext" aria-label="Next view" title="Go forward again to the view shown before Previous" disabled>&gt;N</button>
     <span class="menuWrap" id="toolsWrap">
-      <button id="btnTools" class="id" aria-haspopup="menu" aria-expanded="false" title="Settings, how to use the program, ID, Find (with Route), Show (with Google), Measure, Bookmarks, Markups, my GPS location, Save screen as PDF and Share this View">Tools</button>
+      <button id="btnTools" class="id" aria-haspopup="menu" aria-expanded="false" title="Settings, how to use the program, ID, Find (with Route), Show (with Google), Measure, Bookmarks, Markups, my location, Save screen as PDF and Share this View">Tools</button>
       <div id="toolsMenu" class="dropMenu" role="menu" hidden>
         <button id="btnHelp" class="menuItem" role="menuitem">How to Use Program</button>
         <div class="subWrap">
@@ -85,8 +85,9 @@
         <button id="btnBookmarks" class="menuItem" role="menuitem" aria-haspopup="menu" aria-expanded="false" disabled>Bookmarks&hellip;</button>
         <button id="btnMarkups" class="menuItem" role="menuitem" disabled>Markups&hellip;</button>
         <hr>
-        <button id="btnLocateMenu" class="menuItem" role="menuitem" disabled>Show my GPS location</button>
-        <button id="btnFollow" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Follow my GPS location</button>
+        <button id="btnLocateMenu" class="menuItem" role="menuitem" disabled>Show my Location</button>
+        <button id="btnFollow" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Follow my Location</button>
+        <button id="btnTrack" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Track my Location</button>
         <hr>
         <button id="btnSavePdf" class="menuItem" role="menuitem" disabled>Save screen as PDF</button>
         <button id="btnShare" class="menuItem" role="menuitem" disabled>Share this View&hellip;</button>
@@ -98,7 +99,7 @@
 
   <div id="mapArea">
     <canvas id="map" tabindex="0" aria-label="Map"></canvas>
-    <button id="btnLocate" type="button" aria-label="Show my GPS location" title="Show my GPS location" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button id="btnLocate" type="button" aria-label="Show my Location" title="Show my Location" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg></button>
     <div id="zoomLabel" aria-live="polite" title="Map scale: the ground distance to one inch of screen"></div>
     <!-- Rotate (below the north arrow): a drag turns the map; the box shows (and takes) the degrees. -->
     <div id="rotateBox" hidden>
@@ -117,6 +118,8 @@
     <button id="measureProfile" hidden title="The heights along the line, read from the contours">Profile</button>
     <textarea id="measureBox" readonly hidden tabindex="-1"></textarea>
     <div id="measureLive" hidden></div>
+    <!-- Track my Location: the length and time of the track. -->
+    <div id="trackBox" hidden><span id="trackText"></span><button type="button" id="trackStop">Stop</button><button type="button" id="trackExport">Export</button><button type="button" id="trackClear">Clear</button></div>
     <!-- Manage Markups: the list, with New and Delete. -->
     <div id="mkPanel" hidden>
       <div class="mkHead"><span>Markups</span><button type="button" id="mkClose" aria-label="Close">&#10005;</button></div>
@@ -261,6 +264,15 @@
     </form>
   </dialog>
 
+  <dialog id="trackDlg">
+    <form method="dialog">
+      <h2>Export Track</h2>
+      <p id="trackDlgText"></p>
+      <p class="note">CSV: a table for Excel or ArcGIS.<br>GPX: a GPS track for Google Earth, ArcGIS or a trail app.</p>
+      <div class="buttons"><button type="button" id="trackCsv">CSV</button><button type="button" id="trackGpx">GPX</button><button value="cancel">Cancel</button></div>
+    </form>
+  </dialog>
+
   <dialog id="cfgDlg">
     <form method="dialog">
       <h2>Choose the configuration file</h2>
@@ -270,6 +282,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=84"></script>
+  <script type="module" src="js/app.js?v=85"></script>
 </body>
 </html>

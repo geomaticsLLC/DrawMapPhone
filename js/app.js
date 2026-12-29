@@ -8,11 +8,11 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=84';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=84';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=84';
-import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=84';
-import { screenCanvas, pagePdf } from './savepdf.js?v=84';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=85';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=85';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=85';
+import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=85';
+import { screenCanvas, pagePdf } from './savepdf.js?v=85';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -75,11 +75,15 @@ const HELP_TEXT =
   '  Markups…: your own points and lines with a text, drawn in magenta.  New… asks Point or Line and the text; ' +
   'then tap the spot (a line: tap its points, then Done).  Tap a markup in the list to go to it at the scale it was made at; ' +
   'Delete removes the one picked.  Markups are kept in this browser on this phone.\n' +
-  'Show my GPS location (in Tools, or the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
+  'Show my Location (in Tools, or the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
   'The browser asks once whether this page may use your location.  Tap it again to update.\n' +
-  'Follow my GPS location (in Tools): keeps the map centered on you as you move, at the scale on the screen.  Dragging the map (or going to another place) pauses it; ' +
+  'Follow my Location (in Tools): keeps the map centered on you as you move, at the scale on the screen.  Dragging the map (or going to another place) pauses it; ' +
   'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop.  ' +
   'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
+  'Track my Location (in Tools): draws an orange line where you go, with its length and time in a small box.  It does not move the map; turn Follow my Location on too for that.  ' +
+  'Stop (or choosing it again) ends the recording and leaves the line on the map; Go On adds to it; Clear removes it.  ' +
+  'Export saves its points (Lat, Lon and time) as a CSV file, for Excel or ArcGIS, or a GPX file, for Google Earth or a trail app; it goes to the browser\'s downloads.  ' +
+  'Nothing is recorded while the phone is locked or another app is in front: the line has a gap there.  The track is kept in this browser on this phone.\n' +
   '  Save screen as PDF: saves the whole screen as it is now, the map with its legend and any box open on it (a record, a route list, a profile), as a one-page PDF file.  ' +
   'Open the box first, then choose this.  It goes to the browser\'s downloads; from there you can print it or send it.\n' +
   '  Share this View…: makes a web link that opens this map at the place, scale and layers now on the screen.  Copy link puts it on the clipboard, to paste into a message or an email; the check box marks the center of the map with a dot.\n' +
@@ -93,7 +97,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261229:13.4';
+const PUBLISHED = '20261229:15';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -115,7 +119,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=84', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=85', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -181,7 +185,7 @@ let measureCount = 0, measureCurrentText = '';   // The number and box text of t
 const MEASURE_LINE_COLOR = 'rgb(0,100,0)';         // Dark green.
 const MEASURE_BAND_COLOR = 'rgb(144,238,144)';     // Pale green.
 const AREA_FILL_COLOR = 'rgba(144,238,144,0.32)';  // Pale green, see-through.
-let myLocation = null;                // Show my GPS location: {lat, lon, accuracy (m)} of the blue dot, or null.
+let myLocation = null;                // Show my Location: {lat, lon, accuracy (m)} of the blue dot, or null.
 let goTo = null;                      // Lat, Lon: {lat, lon} of the pale yellow dot, or null.
 let lastLatText = '', lastLonText = '';
 let copyMode = false;                 // Copy Lat Lon: the next tap on the map copies its latitude and longitude.
@@ -332,6 +336,7 @@ async function openFolder(folder, sample = '') {
   loadMarks();
   markupKey = 'drawmap.markups:' + folder.name;
   markupCache = null;
+  loadTrack('drawmap.track:' + folder.name);
   layersKey = 'drawmap.layers:' + folder.name;
   foldedKey = 'drawmap.legendLayers:' + folder.name;
   foldedLayers = readFoldedLayers();
@@ -536,6 +541,7 @@ function setZoom(z) {
   $('btnLocate').hidden = !loaded;
   $('btnLocateMenu').disabled = !loaded;
   $('btnFollow').disabled = !loaded;
+  $('btnTrack').disabled = !loaded;
   for (const b of ui.findItems.children) b.disabled = !loaded || !!b.dataset.notSetUp;
   recordView();
   updateHistoryButtons();
@@ -679,7 +685,7 @@ function paint() {
   ctx.fillStyle = cssColor(background);
   ctx.fillRect(0, 0, W, H);
   if (!data || W < 2 || H < 2) { ui.overview.hidden = true; return; }
-  checkFollowMoved();          // Follow my GPS location pauses when the map is moved.
+  checkFollowMoved();          // Follow my Location pauses when the map is moved.
 
   // Start a new background drawing if the view has changed (not while dragging: the overscan
   // margin is shown meanwhile, and the map is redrawn when the button is released).
@@ -699,7 +705,8 @@ function paint() {
   drawMarkups();              // Markups.
   drawMarks();                // Bookmarks > Mark Here.
   drawGoToDot();              // Lat, Lon.
-  drawMyLocation();           // Show my GPS location.
+  drawTrack();                // Track my Location.
+  drawMyLocation();           // Show my Location.
   drawRoute();
   if (shareDot) drawDotAt(centerLon, centerLat);      // Share this View, while its window is open.
   drawZoomWindow();
@@ -713,6 +720,7 @@ function paint() {
     drawScaleBar(at.R, at.minLeft);
   }
   drawNorthArrow(R);
+  placeTrackBox();
   drawMapTip();               // MapTips: on top of everything, upright.
 }
 
@@ -1943,7 +1951,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=84', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=85', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2965,7 +2973,7 @@ document.addEventListener('keydown', (e) => {
   else if (found) clearFound();
   else if (goTo) { goTo = null; invalidate(); }          // Lat, Lon dot.
   else if (following) stopFollow();
-  else if (myLocation) { myLocation = null; invalidate(); }   // Show my GPS location dot.
+  else if (myLocation) { myLocation = null; invalidate(); }   // Show my Location dot.
   else return;
   e.preventDefault();
 });
@@ -2998,12 +3006,12 @@ ui.routeClear.onclick = clearRoute;
 $('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to Use Program', HELP_TEXT + `\n\nDrawMap Phone version ${PUBLISHED}`); };
 
 // Choosing a tool (ID, or a tool in the Tools list) ends the other tools; its own tap
-// (handled first) turned it on or off.  Zoom, pan, Prev, Next, Show my GPS location, Follow my GPS location, Launch Google Map,
+// (handled first) turned it on or off.  Zoom, pan, Prev, Next, Show my Location, Follow my Location, Track my Location, Launch Google Map,
 // Manage Bookmarks (it only moves the map), Settings, Save screen as PDF, Share this View and the help do not.
 $('toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || b === ui.tools) return;
-  const notTools = [ui.share, ui.google, ui.bookmarks, ui.savePdf, $('btnLocateMenu'), $('btnFollow'), $('btnHelp')];
+  const notTools = [ui.share, ui.google, ui.bookmarks, ui.savePdf, $('btnLocateMenu'), $('btnFollow'), $('btnTrack'), $('btnHelp')];
   if (b.closest('#toolsMenu') && !notTools.includes(b) && !b.classList.contains('subHead') && !b.closest('#settingsMenu')) endOtherTools(b);
 });
 
@@ -3989,7 +3997,7 @@ function midwayAlong(pts) {
 }
 
 
-// ---- Show my GPS location: the round button at the lower right ----
+// ---- Show my Location: the round button at the lower right ----
 // Asks the phone for its position (the browser asks the user's permission the first time), then
 // centers the map there with a blue dot and a pale circle for the accuracy.  If the map is zoomed
 // far out it zooms in to street level.  Another tap updates the position.
@@ -4000,7 +4008,7 @@ function showMyLocation() {
   if (!data || locating) return;
   if (following) { resumeFollow(); return; }
   if (!navigator.geolocation || !window.isSecureContext) {
-    showMessage('Show my GPS location', 'This browser cannot give your location to this page.');
+    showMessage('Show my Location', 'This browser cannot give your location to this page.');
     return;
   }
   locating = true;
@@ -4009,14 +4017,14 @@ function showMyLocation() {
   navigator.geolocation.getCurrentPosition((pos) => {
     locating = false;
     showFollowState();
-    if (following) return;                                 // Follow my GPS location was turned on meanwhile.
+    if (following) return;                                 // Follow my Location was turned on meanwhile.
     const lat = pos.coords.latitude, lon = pos.coords.longitude, accuracy = pos.coords.accuracy || 0;
     const box = data.searchBox;
     if (!(lon >= box.minX && lon <= box.maxX && lat >= box.minY && lat <= box.maxY)) {
       myLocation = null;
       invalidate();
       setStatus(`Your location (Lat ${lat.toFixed(6)}  Lon ${lon.toFixed(6)}) is outside this map.`);
-      showMessage('Show my GPS location', 'You are outside the area of this map, so the map was not moved.');
+      showMessage('Show my Location', 'You are outside the area of this map, so the map was not moved.');
       return;
     }
     myLocation = { lat, lon, accuracy };
@@ -4031,7 +4039,7 @@ function showMyLocation() {
     showFollowState();
     if (following) return;
     setStatus('Your location was not found.');
-    showMessage('Show my GPS location', locationErrorText(err));
+    showMessage('Show my Location', locationErrorText(err));
   }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
 }
 
@@ -4067,7 +4075,7 @@ function drawMyLocation() {
 $('btnLocate').onclick = showMyLocation;
 $('btnLocateMenu').onclick = () => { closeToolsMenu(); showMyLocation(); };
 
-// ---- Follow my GPS location: keeps the map centered on the phone as it moves ----
+// ---- Follow my Location: keeps the map centered on the phone as it moves ----
 // The browser reports each new position (watchPosition): the blue dot moves at once, and every
 // FOLLOW_MS the map is centered on it at the scale on the screen.  Anything that moves the map
 // elsewhere (a drag, Find, a bookmark...) pauses it, so the map does not jump back; the round button
@@ -4078,13 +4086,13 @@ let following = false, followPaused = false;
 let followWatch = null, followTimer = 0;
 let followFix = null;                 // The last position inside the map {lat, lon}, or null.
 let followCenter = null;              // The map center Follow has set; another center means the map was moved.
-let wakeLock = null;                  // Keeps the screen on while following (if the browser can).
+let wakeLock = null;                  // Keeps the screen on while following or tracking (if the browser can).
 
 function toggleFollow() {
   if (!data) return;
-  if (following) { stopFollow(); setStatus('Follow my GPS location is off.'); return; }
+  if (following) { stopFollow(); setStatus('Follow my Location is off.'); return; }
   if (!navigator.geolocation || !window.isSecureContext) {
-    showMessage('Follow my GPS location', 'This browser cannot give your location to this page.');
+    showMessage('Follow my Location', 'This browser cannot give your location to this page.');
     return;
   }
   following = true;
@@ -4104,8 +4112,7 @@ function stopFollow() {
   followPaused = false;
   navigator.geolocation.clearWatch(followWatch);
   clearInterval(followTimer);
-  if (wakeLock) wakeLock.release().catch(() => {});
-  wakeLock = null;
+  letScreenOff();
   showFollowState();
 }
 
@@ -4115,7 +4122,7 @@ function showFollowState() {
   b.classList.toggle('follow', following && !followPaused);
   b.classList.toggle('followPaused', following && followPaused);
   b.classList.toggle('busy', locating || (following && !followFix));
-  b.title = following && followPaused ? 'Follow my GPS location again' : 'Show my GPS location';
+  b.title = following && followPaused ? 'Follow my Location again' : 'Show my Location';
   b.setAttribute('aria-label', b.title);
 }
 
@@ -4124,12 +4131,12 @@ function watchLocation() {
   followWatch = navigator.geolocation.watchPosition(followPosition, (err) => {
     if (!following) return;
     if (err.code !== 1) {                                  // No position for now: the phone keeps trying.
-      setStatus('Follow my GPS location: waiting for the phone to find your location…');
+      setStatus('Follow my Location: waiting for the phone to find your location…');
       return;
     }
     stopFollow();
     setStatus('Your location was not found.');
-    showMessage('Follow my GPS location', locationErrorText(err));
+    showMessage('Follow my Location', locationErrorText(err));
   }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 2000 });
 }
 
@@ -4142,7 +4149,7 @@ function followPosition(pos) {
     invalidate();
     if (first) {
       stopFollow();
-      showMessage('Follow my GPS location', 'You are outside the area of this map, so the map was not moved.');
+      showMessage('Follow my Location', 'You are outside the area of this map, so the map was not moved.');
     }
     setStatus('Your location is outside this map.');
     return;
@@ -4187,7 +4194,7 @@ function followZoomed() {
   if (following && !followPaused && followCenter) followCenter = { lon: centerLon, lat: centerLat };
 }
 
-/** The round button (or Show my GPS location) while following: center now, and go on following. */
+/** The round button (or Show my Location) while following: center now, and go on following. */
 function resumeFollow() {
   followPaused = false;
   followCenter = null;
@@ -4201,20 +4208,254 @@ async function keepScreenOn() {
   if (!navigator.wakeLock || wakeLock) return;
   try {
     const lock = await navigator.wakeLock.request('screen');
-    if (!following || wakeLock) { lock.release().catch(() => {}); return; }
+    if (!(following || tracking) || wakeLock) { lock.release().catch(() => {}); return; }
     wakeLock = lock;
     lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
   } catch { /* Not allowed now (e.g. battery saver): following works while the screen is on. */ }
 }
 
+/** Follow or Track was turned off: the screen may turn off again, unless the other one is still on. */
+function letScreenOff() {
+  if (following || tracking || !wakeLock) return;
+  wakeLock.release().catch(() => {});
+  wakeLock = null;
+}
+
 // Back from another app or the lock screen: the browser has dropped the screen lock and may have
 // stopped reporting positions.
 document.addEventListener('visibilitychange', () => {
-  if (!following || document.visibilityState !== 'visible') return;
-  watchLocation();
-  keepScreenOn();
+  if (document.visibilityState !== 'visible') { if (tracking) saveTrack(); return; }
+  if (following) watchLocation();
+  if (tracking) watchTrack();
+  if (following || tracking) keepScreenOn();
 });
 $('btnFollow').onclick = () => { closeToolsMenu(); toggleFollow(); };
+
+// ---- Track my Location: draws a line where the phone goes ----
+// Works with or without Follow my Location, which is what moves the map.  A position is added to the
+// line when it is good enough and far enough from the last one, so standing still does not make a
+// scribble.  After a stretch without positions (phone locked, another app in front) a new part is
+// started: no line is drawn, and no distance counted, over ground that was not recorded.
+// The track is kept in this browser only (localStorage), so a reload does not lose it.
+const TRACK_COLOR = 'rgb(230,90,0)';
+const TRACK_MAX_ACCURACY = 35;        // Meters: a position less certain than this is left out.
+const TRACK_MIN_METERS = 5;           // The least distance between two points of the line.
+const TRACK_GAP_MS = 30000, TRACK_GAP_METERS = 50;     // No position for this long and moved this far: a gap.
+const TRACK_SAVE_MS = 10000;
+let tracking = false, trackKey = '';
+let track = { parts: [], ms: 0 };     // parts: lists of [lon, lat, time (ms)]; ms: recording time before trackStart.
+let trackStart = 0, trackSeen = 0;    // When recording was turned on; when the last good position came.
+let trackBreak = true;                // The next position starts a new part.
+let trackWatch = null, trackTimer = 0, trackSaved = 0;
+
+const trackTime = () => track.ms + (tracking ? Date.now() - trackStart : 0);
+const trackGap = (a, b) => Math.hypot(b[1] - a[1], (b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180)) * 111320;
+
+function toggleTrack() {
+  if (!data) return;
+  if (tracking) { stopTrack(); setStatus('Track my Location is off.  The track stays on the map until you tap Clear.'); return; }
+  if (!navigator.geolocation || !window.isSecureContext) {
+    showMessage('Track my Location', 'This browser cannot give your location to this page.');
+    return;
+  }
+  tracking = true;
+  trackStart = Date.now();
+  trackSeen = 0;
+  trackBreak = true;
+  setStatus('Finding your location…');
+  watchTrack();
+  trackTimer = setInterval(showTrack, 1000);
+  keepScreenOn();
+  showTrack();
+}
+
+function stopTrack() {
+  if (!tracking) return;
+  track.ms = trackTime();
+  tracking = false;
+  navigator.geolocation.clearWatch(trackWatch);
+  trackWatch = null;
+  clearInterval(trackTimer);
+  letScreenOff();
+  saveTrack();
+  showTrack();
+}
+
+function watchTrack() {
+  if (trackWatch !== null) navigator.geolocation.clearWatch(trackWatch);
+  trackWatch = navigator.geolocation.watchPosition(trackPosition, (err) => {
+    if (!tracking || err.code !== 1) return;               // No position for now: the phone keeps trying.
+    stopTrack();
+    showMessage('Track my Location', locationErrorText(err));
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+}
+
+function trackPosition(pos) {
+  if (!tracking || !data) return;
+  const lat = pos.coords.latitude, lon = pos.coords.longitude, accuracy = pos.coords.accuracy || 0, box = data.searchBox;
+  if (!(lon >= box.minX && lon <= box.maxX && lat >= box.minY && lat <= box.maxY)) {
+    if (!trackSeen) {
+      stopTrack();
+      showMessage('Track my Location', 'You are outside the area of this map, so there is nothing to track here.');
+    }
+    trackBreak = true;
+    return;
+  }
+  myLocation = { lat, lon, accuracy };
+  invalidate();
+  if (accuracy > TRACK_MAX_ACCURACY) return;
+  const now = Date.now(), p = [Number(lon.toFixed(6)), Number(lat.toFixed(6)), now];
+  const first = !trackSeen, part = track.parts[track.parts.length - 1], last = part && part[part.length - 1];
+  const moved = last ? trackGap(last, p) : 0;
+  if (trackBreak || !last || (now - trackSeen > TRACK_GAP_MS && moved > TRACK_GAP_METERS)) track.parts.push([p]);
+  else if (moved >= Math.max(TRACK_MIN_METERS, accuracy / 2)) part.push(p);
+  trackBreak = false;
+  trackSeen = now;
+  if (first) {
+    setStatus('Tracking your location.');
+    const v = visibleArea();                               // Off the screen: go there once, so the line can be seen.
+    if (!following && v && !(lon > v[0] && lon < v[2] && lat > v[1] && lat < v[3])) {
+      centerLon = lon;
+      centerLat = lat;
+      setZoom(zoomFactor);
+    }
+  }
+  if (now - trackSaved > TRACK_SAVE_MS) saveTrack();
+  showTrack();
+}
+
+function saveTrack() {
+  trackSaved = Date.now();
+  try {
+    if (track.parts.length) localStorage.setItem(trackKey, JSON.stringify({ parts: track.parts, ms: trackTime() }));
+    else localStorage.removeItem(trackKey);
+  } catch { /* Not saved: it still shows until the page is closed. */ }
+}
+
+/** The track kept for the data folder just opened. */
+function loadTrack(key) {
+  stopTrack();
+  trackKey = key;
+  track = { parts: [], ms: 0 };
+  try {
+    const t = JSON.parse(localStorage.getItem(key) || 'null');
+    if (t && Array.isArray(t.parts)) track = { parts: t.parts.filter((p) => Array.isArray(p) && p.length), ms: Number(t.ms) || 0 };
+  } catch { /* No track. */ }
+  showTrack();
+}
+
+function clearTrack() {
+  if (track.parts.length && !confirm('Remove the track from the map?  It cannot be brought back.')) return;
+  track = { parts: [], ms: 0 };
+  trackStart = Date.now();
+  trackBreak = true;
+  saveTrack();
+  showTrack();
+  invalidate();
+}
+
+/** The box: length and time, Stop (Go On) and Clear. */
+function showTrack() {
+  $('btnTrack').setAttribute('aria-pressed', String(tracking));
+  $('trackBox').hidden = !tracking && !track.parts.length;
+  let meters = 0;
+  for (const part of track.parts) for (let i = 1; i < part.length; i++) meters += trackGap(part[i - 1], part[i]);
+  const s = Math.floor(trackTime() / 1000), two = (n) => String(n).padStart(2, '0');
+  const time = `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+  $('trackText').textContent = tracking && !trackSeen ? 'Finding your location…' : `Track: ${miles(meters)}  ${time}`;
+  $('trackExport').disabled = !track.parts.length;
+  $('trackStop').textContent = tracking ? 'Stop' : 'Go On';
+  placeTrackBox();
+}
+
+/** The box stays at the top left, under the prompt and the boxes of the other tools. */
+function placeTrackBox() {
+  if ($('trackBox').hidden) return;
+  let top = 8;
+  for (const b of [ui.prompt, ui.measureBox, ui.measureLive, ui.routeBox]) if (!b.hidden) top = Math.max(top, b.offsetTop + b.offsetHeight + 8);
+  $('trackBox').style.top = top + 'px';
+}
+
+function drawTrack() {
+  if (!track.parts.length) return;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  track.parts.forEach((part, k) => {
+    const pts = part.map(([lon, lat]) => { const s = toScreen(lon, lat); return [s.x + dragOffset.x, s.y + dragOffset.y]; });
+    if (tracking && !trackBreak && myLocation && myLocation.accuracy <= TRACK_MAX_ACCURACY && k === track.parts.length - 1) {      // Up to the blue dot.
+      const s = toScreen(myLocation.lon, myLocation.lat);
+      pts.push([s.x + dragOffset.x, s.y + dragOffset.y]);
+    }
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    if (pts.length === 1) ctx.lineTo(pts[0][0], pts[0][1]);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 7 * dpr;
+    ctx.stroke();
+    ctx.strokeStyle = TRACK_COLOR;
+    ctx.lineWidth = 4 * dpr;
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+$('btnTrack').onclick = () => { closeToolsMenu(); toggleTrack(); };
+
+// Export: the points of the line as a file in the browser's downloads.
+//   CSV: Part (a new one after each gap), Point, Lat, Lon, Time (the phone's own time zone).
+//   GPX: one track with a segment for each part; its times are UTC, as GPX requires.
+const twoDigits = (n) => String(n).padStart(2, '0');
+function localTime(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${twoDigits(d.getMonth() + 1)}-${twoDigits(d.getDate())} ${twoDigits(d.getHours())}:${twoDigits(d.getMinutes())}:${twoDigits(d.getSeconds())}`;
+}
+
+function trackCsv() {
+  let s = 'Part,Point,Lat,Lon,Time\r\n';
+  track.parts.forEach((part, k) => part.forEach(([lon, lat, t], i) => {
+    s += `${k + 1},${i + 1},${lat.toFixed(6)},${lon.toFixed(6)},${t ? localTime(t) : ''}\r\n`;
+  }));
+  return s;
+}
+
+function trackGpx(name) {
+  let s = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="DrawMap Phone" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+    `<trk><name>${name}</name>\n`;
+  for (const part of track.parts) {
+    s += '<trkseg>\n';
+    for (const [lon, lat, t] of part) s += `<trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}">${t ? `<time>${new Date(t).toISOString()}</time>` : ''}</trkpt>\n`;
+    s += '</trkseg>\n';
+  }
+  return s + '</trk>\n</gpx>\n';
+}
+
+function askTrackExport() {
+  if (!track.parts.length) return;
+  const n = track.parts.reduce((sum, part) => sum + part.length, 0), k = track.parts.length;
+  $('trackDlgText').textContent = `${n.toLocaleString()} point${n === 1 ? '' : 's'}${k > 1 ? ` in ${k} parts` : ''}, with Lat, Lon and time.`;
+  $('trackDlg').showModal();
+}
+
+function exportTrack(kind) {
+  $('trackDlg').close();
+  if (!track.parts.length) return;
+  const name = 'DrawMap_Track_' + localTime(Date.now()).replace(' ', '_').replace(/:/g, '');
+  const text = kind === 'gpx' ? trackGpx(name) : trackCsv();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: kind === 'gpx' ? 'application/gpx+xml' : 'text/csv' }));
+  a.download = `${name}.${kind}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  setStatus(`Track saved as ${a.download}`);
+}
+$('trackExport').onclick = askTrackExport;
+$('trackCsv').onclick = () => exportTrack('csv');
+$('trackGpx').onclick = () => exportTrack('gpx');
+$('trackStop').onclick = toggleTrack;
+$('trackClear').onclick = clearTrack;
+addEventListener('pagehide', () => { if (tracking) saveTrack(); });
 
 // ---- Tools > Share this View (as DrawMapWeb) ----
 // Tools > Share this View...: a web link that opens this map at the place, scale, turn and layers now
@@ -4922,7 +5163,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=84');
+    const m = await import('./testhooks.js?v=85');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
