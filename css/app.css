@@ -214,17 +214,18 @@ body {
 #toolbar .btnRow > button, #toolbar .btnRow > span { flex: 1 1 auto; }
 #toolbar .btnRow > span > button { width: 100%; }
 #toolbar .btnRow > .menuWrap { flex: 0 0 auto; }
-#toolbar .btnRow > button, #toolbar .btnRow > .menuWrap > button { min-height: 32px; min-width: 32px; padding: 2px 5px; font-size: 14px; border: 0; border-radius: 0; }
+#toolbar .btnRow > .menuWrap > #btnTools { padding: 2px 8px; }
+#toolbar .btnRow > button, #toolbar .btnRow > .menuWrap > button { min-height: 32px; min-width: 28px; padding: 2px 3px; font-size: 13px; border: 0; border-radius: 0; }
 #toolbar .btnRow > button.icon { font-size: 17px; }
 #toolbar .btnRow > button + button, #toolbar .btnRow > .menuWrap { border-left: 1px solid #bbb; }
 #toolbar .btnRow > button:first-child { border-radius: 4px 0 0 4px; }
 #toolbar .btnRow > .menuWrap > button { border-radius: 0 4px 4px 0; }
-#toolbar .menuWrap:has(#toolsMenu button.toggle[id][aria-pressed="true"]) > button { background: #cce4f7; }   /* One of its tools is on (the MapTips entries, which have no id, do not count). */
+#toolbar .menuWrap:has(#toolsMenu button.toggle[id][aria-pressed="true"]:not(.boxItem)) > button { background: #cce4f7; }   /* One of its tools is on (the Settings do not count). */
 #toolbar #bmMenu .bmName, #toolbar #bmMenu .bmNew { padding: 10px 14px; font-size: 15px; }
 #toolbar #bmMenu .bmDel { padding: 10px 12px; }
 .dropMenu { min-width: 240px; max-width: calc(100vw - 16px); }
 #bmName, #cfgSelect { font-size: 16px; padding: 8px; }
-#prompt { left: 8px; right: 90px; transform: none; white-space: normal; font-size: 14px; }
+#prompt { left: 8px; right: 90px; transform: none; white-space: pre-wrap; font-size: 14px; }
 /* Cancel of Lat-Lon and Elevation: the box's lower right corner (the rest of the box lets taps through to the map). */
 .promptCancel {
   display: block; margin: 6px 0 2px auto; pointer-events: auto;
@@ -270,7 +271,7 @@ body {
 #profileCanvas { display: block; width: 100%; height: 180px; flex: 0 0 auto; touch-action: none; border-top: 1px solid #ccc; }
 #profilePanel .mkButtons { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 8px; border-top: 1px solid #ccc; }   /* Cancel last: the lower right corner. */
 #profilePanel .mkButtons button { font: inherit; font-size: 15px; min-width: 80px; min-height: 40px; padding: 6px 12px; }
-/* What's Here: the list along the bottom of the map, or the top (atTop) when the spot is in the lower half. */
+/* What's Where: the list along the bottom of the map, or the top (atTop) when the spot is in the lower half. */
 #whatsPanel {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; max-height: 48%;
   display: flex; flex-direction: column; background: #fff; border-top: 1px solid #888; box-shadow: 0 -3px 10px rgba(0,0,0,0.25);
@@ -318,9 +319,6 @@ dialog.sheet .tableWrap { max-height: none; flex: 1 1 auto; min-height: 0; }
 #cfgSelect { min-width: 0; width: 100%; }
 #statusbar { font-size: 12px; }
 #progress { width: 90px; }
-@media (max-width: 400px) {
-  .wideOnly { display: none; }                      /* Very narrow phones: only the arrows on Prev and Next. */
-}
 @media (max-width: 700px) {
   #coordText { display: none; }                    /* No mouse to point with. */
   #statusbar { gap: 6px; }
@@ -350,10 +348,10 @@ dialog.sheet .tableWrap { max-height: none; flex: 1 1 auto; min-height: 0; }
 #mkDlg input[type=text] { width: 100%; box-sizing: border-box; font: inherit; }
 #mkNote { color: #b00; min-height: 1em; }
 
-/* Show my location: a round button above the zoom box. */
+/* Show my GPS location: a round button above the zoom box. */
 #btnLocate { position: absolute; right: 8px; bottom: 44px; width: 48px; height: 48px; border-radius: 50%; border: 1px solid #999; background: #fff; color: #1e78ff; box-shadow: 0 2px 6px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; padding: 0; z-index: 4; }
 #btnLocate[hidden] { display: none; }
-/* Follow my location: solid blue while following, pale blue with a dashed edge while paused. */
+/* Follow my GPS location: solid blue while following, pale blue with a dashed edge while paused. */
 #btnLocate.follow { background: #1e78ff; border-color: #1e78ff; color: #fff; }
 #btnLocate.followPaused { background: #dbe9ff; border: 2px dashed #1e78ff; }
 #btnLocate.busy svg { animation: locatePulse 1s ease-in-out infinite; }
@@ -368,9 +366,6 @@ dialog.sheet .tableWrap { max-height: none; flex: 1 1 auto; min-height: 0; }
 /* Route, Area within time limit, Area by time rings: Export to Google under the route's text. */
 #routeExport { display: block; margin: 6px 0 2px; font: inherit; font-size: 15px; min-height: 38px; padding: 4px 12px; }
 #routeExport[hidden] { display: none; }
-#dtDlg input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 8px; }
-#ringsDlg .ringRow { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 15px; }
-#ringsDlg .ringRow input { width: 22px; height: 22px; }
 #toolbar #toolsMenu #btnBookmarks::after { content: "\25B8"; position: absolute; right: 12px; }
 #toolbar #bmMenu .bmNew { display: block; }
 /* The text boxes under the prompt stay clear of the Done and End buttons at the right. */
@@ -395,3 +390,29 @@ dialog .buttons button.left { margin-right: auto; }
   font: inherit; max-width: calc(100vw - 20px);
 }
 #versionNotice button { flex: none; }
+
+/* Settings: an entry that shows or hides something has a check box, also while it is not checked. */
+#toolbar #toolsMenu button.menuItem.boxItem[aria-pressed] { background: none; }
+#toolbar #toolsMenu button.menuItem.boxItem[aria-pressed]::before {
+  content: ""; position: absolute; left: 7px; top: 50%; width: 16px; height: 16px; margin-top: -8px; box-sizing: border-box;
+  border: 1px solid #555; background: #fff; font-size: 14px; line-height: 14px; text-align: center;
+}
+#toolbar #toolsMenu button.menuItem.boxItem[aria-pressed="true"]::before { content: "\2713"; }
+/* Locator map: placed by app.js; its title bar moves it. */
+#overview { position: absolute; z-index: 2; border: 1px solid #888; background: #fff; user-select: none; -webkit-user-select: none; }
+#overview[hidden] { display: none; }
+#overviewBar { display: flex; align-items: center; height: 26px; box-sizing: border-box; font-size: 12px; overflow: hidden; color: #000; background: #e1e1e1; border-bottom: 1px solid #888; touch-action: none; }
+#overview.folded #overviewBar { border-bottom: 0; }
+#overview.folded #overviewMap { display: none; }
+#overviewFold { flex: none; width: 28px; height: 26px; padding: 0; border: 0; background: none; color: #444; font: 10px/26px "Segoe UI Symbol", system-ui, sans-serif; }
+#overviewFold::before { content: "\25BC"; }
+#overview.folded #overviewFold::before { content: "\25B6"; }
+#overviewMap { display: block; touch-action: none; }
+/* Coordinates and Share this View. */
+#coordDlg label, #shareDlg label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 15px; }
+#coordDlg input, #shareDlg input[type=checkbox] { flex: none; width: 22px; height: 22px; }
+#coNote { color: #b00; min-height: 1.2em; }
+#shareDlg { width: min(430px, calc(100vw - 16px)); }
+#shLink { font: inherit; font-size: 16px; width: 100%; box-sizing: border-box; padding: 8px; }
+#shareDlg p { margin: 0; }
+#shNote[hidden] { display: none; }

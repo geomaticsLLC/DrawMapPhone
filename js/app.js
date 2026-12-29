@@ -8,11 +8,11 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=79';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=79';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=79';
-import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=79';
-import { screenCanvas, pagePdf } from './savepdf.js?v=79';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=80';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=80';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=80';
+import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=80';
+import { screenCanvas, pagePdf } from './savepdf.js?v=80';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -24,24 +24,28 @@ const SCALEBAR_MAX_MM = 40;
 const NORTH_ARROW_MM = 14;
 const FEET_PER_MILE = 5280;
 const MEASURE_PROMPT = 'Distance: tap the points one after another.  Done finishes a line; End stops Distance.';
-const AREA_PROMPT = 'Area by polygon: tap the corners.  Done finishes the area; End stops Area by polygon.';
+const AREA_PROMPT = 'Area by Polygon: tap the corners.  Done finishes the area; End stops Area by Polygon.';
 const MEASURE_DONE_PROMPT = 'Distance: tap to start a new line, or End to stop.';
-const AREA_DONE_PROMPT = 'Area by polygon: tap to start a new area, or End to stop.';
+const AREA_DONE_PROMPT = 'Area by Polygon: tap to start a new area, or End to stop.';
 const ID_PROMPT = 'Tap near a symbol to see its record (Tools > ID again to stop)';
 const DOUBLE_TAP_MS = 350;          // Two taps this close in time (and DOUBLE_TAP_MM in place) zoom in.
 const DOUBLE_TAP_MM = 8;
 const HELP_TEXT =
-  'Move the map: drag it with one finger.\n' +
+  'The buttons at the top: Full, Wind, Drag, +, −, <P, >N and Tools.\n' +
+  'Move the map: drag it with one finger, whatever tool is on (not Wind or Rotate; there use two fingers).\n' +
   'Zoom: spread two fingers to zoom in, pinch them to zoom out; double-tap to zoom in; or use + and −.\n' +
   'Full: shows the whole map again.\n' +
-  'Tools > ID: choose it, then tap near a road or a point, or inside a polygon, to see its record; for a polygon the area calculated from its shape comes first.  Tap the heading Field or Value to sort the list: increasing, decreasing, then the file\'s order.  Copy puts the whole list on the clipboard, to paste into a message or a spreadsheet.  Close keeps ID on for the next tap; Cancel, or Tools > ID again, stops it.\n' +
-  '◀ Prev and Next ▶: go back to the last map view, and forward again.\n' +
-  'Show my location (in Tools, or the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
-  'The browser asks once whether this page may use your location.  Tap it again to update.\n' +
-  'Follow my location (in Tools): keeps the map centered on you as you move, at the scale on the screen.  Dragging the map (or going to another place) pauses it; ' +
-  'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop.  ' +
-  'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
-  'Tools ▾ opens a list (Find, Show, Measure and MapTips, and Route in Find, open their own entries below them):\n' +
+  'Wind: drag one finger from one corner of a box to the opposite corner, and the map zooms to that box.  It stays on for the next box; Cancel, or Wind again, ends it.\n' +
+  'Drag: ends the other tools, and one finger moves the map also where it goes down on the legend.  Drag again stops it.\n' +
+  '<P and >N: go back to the last map view, and forward again.\n' +
+  'Tools opens a list.  Settings, Find, Show and Measure (and Map Tips, Route and Google inside them) open their own entries below them:\n' +
+  '  Settings: a check box each for the Locator Map, Legend, Scale Bar, Map Scale and North Arrow (with the Rotate button): checked, it is on the map.  The list stays open, and the phone remembers the choices.\n' +
+  '  The Locator Map is a small map of the whole area; the red box is the part on the screen.  Tap in it, or drag the box, to move the map.  Its gray bar moves it (a double-tap puts it back), and the arrow folds it away.\n' +
+  '  Settings > Map Tips (only when a layer has them): with no tool on, tap a road or a point, or inside a flood zone or conserved area, and a small box shows a few of its fields, for example the street name.  ' +
+  'It goes at the next touch.  Map Tips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
+  'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
+  '  How to Use Program: this help.\n' +
+  '  ID: choose it, then tap near a road or a point, or inside a polygon, to see its record; for a polygon the area calculated from its shape comes first.  Tap the heading Field or Value to sort the list: increasing, decreasing, then the file\'s order.  Copy puts the whole list on the clipboard, to paste into a message or a spreadsheet.  Close keeps ID on for the next tap; Cancel, or Tools > ID again, stops it.\n' +
   '  Find > Lat-Lon…: type a latitude and longitude (or paste ones copied in Google Maps); Go to centers the map there with a yellow dot.\n' +
   '  Find > Address…: type a house number and street (for example 25 Main St), and a comma and the town if needed; a red dot marks the number on the street.\n' +
   '  Find > Street…, Intersection…: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
@@ -49,59 +53,59 @@ const HELP_TEXT =
   'The next tap starts another route; every route found is listed.\n' +
   '  Find > Route > Multi-Stop: tap the start, then each stop; each stop adds a leg, listed after a line with the running total.  Done finishes the route.\n' +
   '  For both, Export to Google (under the list) opens the route as Google Maps driving directions; End stops the tool; ✕ removes the route.  ' +
-  'The road network is downloaded the first time a Route or time tool is chosen.\n' +
-  '  Show > What\'s Here: then tap a spot on the map; the street, parcel, building, town, zones and height there are listed, also from layers that are turned off.  ' +
+  'The road network is downloaded the first time a Route tool is chosen.\n' +
+  '  Show > What\'s Where: then tap a spot on the map; the street, parcel, building, town, zones and height there are listed, also from layers that are turned off.  ' +
   'Tap your blue location dot to see what is where you are.  It stays on for the next tap; Cancel in the list ends it.\n' +
-  '  Show > Lat-Lon: then tap a spot on the map; its latitude and longitude show at the top of the map and are copied (to paste into Find > Lat-Lon or Google Maps).  ' +
-  'It stays on for the next tap; Cancel in that box ends it.\n' +
+  '  Show > Coordinates…: check Lat-Lon, UTM and State Plane (Maine), then tap a spot on the map; its coordinates show at the top of the map.  Every point tapped is copied, ready to paste.  It stays on for the next tap; Cancel in that box ends it.\n' +
   '  Show > Elevation (only with a contour layer): then tap a spot; its height, read from the contours around it, shows at the top of the map.  ' +
   'It stays on for the next tap; Cancel in that box ends it.\n' +
-  '  Show > Google Map: opens Google Maps at the center of the map, at about the same scale.\n' +
-  '  Show > Street View: tap a street, and Google Street View opens at that spot (the nearest street photo).  If the browser holds the new tab back (Safari on the iPhone can), an Open Street View button shows under the prompt: tap it.  It stays on for the next tap; choose it again to stop.\n' +
-  '  Show > Area within time limit: tap a starting point, then type minutes of driving (for example 5, 10, 15): the roads you can reach in each time are shaded.\n' +
-  '  Show > Area by time rings: tap a starting point, then tick 5 to 10 and/or 10 to 15 minutes: only the roads you first reach in that time are shaded.  ' +
-  'Both list the miles of road; another tap replaces the area, End stops the tool and ✕ removes the area.\n' +
+  '  Show > Google > Map: opens Google Maps at the center of the map, at about the same scale.\n' +
+  '  Show > Google > Street View: tap a street, and Google Street View opens at that spot (the nearest street photo).  If the browser holds the new tab back (Safari on the iPhone can), an Open Street View button shows under the prompt: tap it.  It stays on for the next tap; choose it again to stop.\n' +
   '  Measure > Distance: tap the points one after another; the distances are listed in feet and miles.  ' +
   'A + crosshair marks the middle of the map: drag the map to put it on the next spot, and the green box shows the distance and bearing to it.  ' +
   'Done finishes a line (the next tap starts a new one); finished lines stay on the map and are listed as Line 1, Line 2 ...  End stops Distance and removes them.  ' +
   'With a contour layer, Profile (under End) shows the heights along the line, read where it crosses the contours, in a panel at the bottom: ' +
   'the lowest and highest point, the climb, the descent and the steepest slope (over 20 ft or more).  A finger on the chart shows the height there and a red dot on the map line; ' +
   'a dashed stretch crosses the same contour twice (the hilltop or hollow between is not known).  Save CSV downloads the points.\n' +
-  '  Measure > Area by polygon: tap the corners of an area; it is shaded and its perimeter and area are shown in feet, square feet, acres and square miles.  ' +
+  '  Measure > Area by Polygon: tap the corners of an area; it is shaded and its perimeter and area are shown in feet, square feet, acres and square miles.  ' +
   'The green box shows them with the crosshair as the next corner.  Done finishes the area; finished areas stay, listed as Area 1, Area 2 ...  End stops it and removes them.\n' +
-  '  MapTips (only when a layer has them): with no tool on, tap a road or a point, or inside a flood zone or conserved area, and a small box shows a few of its fields, for example the street name.  ' +
-  'It goes at the next touch.  MapTips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
-  'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
   '  Bookmarks: New… saves the map view on the screen under a name; Mark Here saves it under the next number and marks the center of the map ' +
   'with that number in a red circle; tap a name to go back to it.  Bookmarks are kept in this browser on this phone.\n' +
   '  Markups…: your own points and lines with a text, drawn in magenta.  New… asks Point or Line and the text; ' +
   'then tap the spot (a line: tap its points, then Done).  Tap a markup in the list to go to it at the scale it was made at; ' +
   'Delete removes the one picked.  Markups are kept in this browser on this phone.\n' +
+  'Show my GPS location (in Tools, or the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
+  'The browser asks once whether this page may use your location.  Tap it again to update.\n' +
+  'Follow my GPS location (in Tools): keeps the map centered on you as you move, at the scale on the screen.  Dragging the map (or going to another place) pauses it; ' +
+  'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop.  ' +
+  'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
   '  Save screen as PDF: saves the whole screen as it is now, the map with its legend and any box open on it (a record, a route list, a profile), as a one-page PDF file.  ' +
   'Open the box first, then choose this.  It goes to the browser\'s downloads; from there you can print it or send it.\n' +
-  '  How to use DrawMap Phone: this help.\n' +
+  '  Share this View…: makes a web link that opens this map at the place, scale and layers now on the screen.  Copy link puts it on the clipboard, to paste into a message or an email; the check box marks the center of the map with a dot.\n' +
   'The legend: tap a layer to turn it off or on; an unchecked layer\'s colors are folded away.  Hold a layer and drag it up or down to change which layer is drawn on top (the top row is on top); drag it back to undo.\n' +
   'Tap LEGEND (the title, with its small arrow) to fold the legend away to its title row; tap it again to open it.  The phone remembers it.\n' +
   'A layer can be set to show only at some zoom levels (LAYERn_MIN_SCALE, _MAX_SCALE); outside them it is not drawn and its name in the legend is gray.\n' +
   'When a new version is published, a yellow bar at the top says so: tap Reload to load it.\n' +
-  'Choosing a tool turns the other tools off; zooming, moving the map, Prev and Next do not.';
+  'Choosing a tool turns the other tools off; zooming, moving the map, <P, >N and Settings do not.';
 
 const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261229:07';
+const PUBLISHED = '20261229:13';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
-  full: $('btnFull'), zoomIn: $('btnZoomIn'), zoomOut: $('btnZoomOut'),
+  full: $('btnFull'), zoomWindow: $('btnZoomWindow'), drag: $('btnDrag'), zoomIn: $('btnZoomIn'), zoomOut: $('btnZoomOut'),
   prev: $('btnPrev'), next: $('btnNext'),
   id: $('btnId'), measure: $('btnMeasure'), zoomLabel: $('zoomLabel'),
   bookmarks: $('btnBookmarks'), bmMenu: $('bmMenu'), markups: $('btnMarkups'), savePdf: $('btnSavePdf'),
   tools: $('btnTools'), toolsMenu: $('toolsMenu'), findItems: $('findItems'), measureDone: $('measureDone'), measureEnd: $('measureEnd'), measureProfile: $('measureProfile'), streetViewOpen: $('streetViewOpen'),
   measureLive: $('measureLive'),
   route: $('btnRoute'), multiStop: $('btnMultiStop'), routeBox: $('routeBox'), routeText: $('routeText'), routeClear: $('routeClear'),
-  routeExport: $('routeExport'), driveTime: $('btnDriveTime'), rings: $('btnRings'),
+  routeExport: $('routeExport'),
+  overviewButton: $('btnOverview'), overview: $('overview'), overviewBar: $('overviewBar'), overviewFold: $('overviewFold'), overviewMap: $('overviewMap'),
+  legendItem: $('btnLegendItem'), scaleBar: $('btnScaleBar'), mapScale: $('btnMapScale'), northArrow: $('btnNorthArrow'), share: $('btnShare'),
   area: $('btnArea'), latLon: $('btnLatLon'), copyLatLon: $('btnCopyLatLon'), elevation: $('btnElevation'), whatsHere: $('btnWhatsHere'), google: $('btnGoogle'), streetView: $('btnStreetView'),
   pans: [...document.querySelectorAll('[data-pan]')],
   prompt: $('prompt'), measureBox: $('measureBox'), start: $('startPanel'),
@@ -110,7 +114,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=79', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=80', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -176,15 +180,26 @@ let measureCount = 0, measureCurrentText = '';   // The number and box text of t
 const MEASURE_LINE_COLOR = 'rgb(0,100,0)';         // Dark green.
 const MEASURE_BAND_COLOR = 'rgb(144,238,144)';     // Pale green.
 const AREA_FILL_COLOR = 'rgba(144,238,144,0.32)';  // Pale green, see-through.
-let myLocation = null;                // Show my location: {lat, lon, accuracy (m)} of the blue dot, or null.
+let myLocation = null;                // Show my GPS location: {lat, lon, accuracy (m)} of the blue dot, or null.
 let goTo = null;                      // Lat, Lon: {lat, lon} of the pale yellow dot, or null.
 let lastLatText = '', lastLonText = '';
 let copyMode = false;                 // Copy Lat Lon: the next tap on the map copies its latitude and longitude.
 let streetViewMode = false;           // Show > Street View: a tap on a street opens Google Street View there.
 let streetViewBusy = false;
 let elevMode = false;                 // Show > Elevation: a click on the map gives the height there.
-let whatsMode = false;                // Show > What's Here: a tap on the map lists what is there.
-const COPY_PROMPT = 'Lat-Lon: tap a spot on the map to copy its latitude and longitude.  Cancel ends Lat-Lon.';
+let whatsMode = false;                // Show > What's Where: a tap on the map lists what is there.
+const COPY_PROMPT = 'Coordinates: tap a spot on the map to see and copy its coordinates.  Cancel ends Coordinates.';
+let coordKinds = { latLon: true, utm: true, statePlane: true };     // The coordinates last ticked.
+let copiedText = [];                  // Coordinates: the points tapped so far, as text.
+const WINDOW_PROMPT = 'Window: drag one finger from one corner of a box to the opposite corner to zoom to it.  Cancel ends Window.';
+const DRAG_PROMPT = 'Drag: one finger moves the map, also from the legend.  Tap Drag again to stop.';
+let zoomWindowMode = false, windowDrag = null;     // Wind: the box being dragged {a, b} (map-frame positions), or null.
+let dragMode = false;                 // Drag: a finger moves the map wherever it goes down.
+const mapItems = { legend: true, scaleBar: true, mapScale: true, northArrow: true };      // Settings: shown on the map or hidden (see showMapItem).
+let openedSample = '';                // The published data set that is open (?data=<name>); '' for a folder.
+// Tools > Share this View: the link this page was opened with (used once), the layers and the view (as text)
+// that came from it and are not saved, and the dot at the center while the window is open.
+let linkView = null, linkLayers = new Set(), linkAt = '', shareDot = false;
 let lookups = [];                                         // Find items: [{layerIndex, label, fields, search, built, lastText}].
 // Route tool: the road network is loaded by its own worker (routeworker.js) the first time Route
 // is chosen (it is a large download for a phone).
@@ -234,7 +249,7 @@ let dragSlop = 3;                   // Device pixels a pointer may move before a
 
 // ======================================================================================
 // Opening a folder and loading the layers
-async function openFolder(folder) {
+async function openFolder(folder, sample = '') {
   let entries;
   try {
     entries = await folder.entries();
@@ -311,6 +326,7 @@ async function openFolder(folder) {
     return;
   }
   document.title = 'DrawMap Phone';
+  openedSample = sample;
   bookmarkKey = 'drawmap.bookmarks:' + folder.name;   // Each data folder keeps its own bookmarks.
   loadMarks();
   markupKey = 'drawmap.markups:' + folder.name;
@@ -360,12 +376,16 @@ async function loadLayers(c) {
     `(${(data.elapsedMs / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s)` +
     (cfg.useWholeFiles ? '  - whole Shape files' : '');
   setStatus(loadStatus);
+  const link = linkView;               // The address was made by Share this View.
+  linkView = null;
+  linkAt = '';
   loadLayerVisibility();
+  if (link) showShareLayers(link);
   setupLookup();
-  setupMapTips();                   // MapTips: the switches and Tools > MapTips.
+  setupMapTips();                   // MapTips: the switches and Settings > Map Tips.
   setupRouting(c);
   showFullExtent();
-  restoreLastView();
+  if (!link || !showShareView(link)) restoreLastView();
   loadLabels();
 }
 
@@ -416,9 +436,9 @@ function resetMap() {
   routeReady = false;
   routeLoading = null;
   routeLoadId++;
-  if (driveMode) setDriveMode(false);
+  setZoomWindowMode(false);
+  setDragMode(false);
   if (whatsMode) setWhatsMode(false);
-  clearDriveArea();
   closeToolsMenu();
   closeBookmarkMenu();
   data = null;
@@ -508,9 +528,9 @@ function setZoom(z) {
   const loaded = !!data;
   ui.zoomIn.disabled = !(loaded && zoomFactor < MAX_ZOOM);
   ui.zoomOut.disabled = !(loaded && zoomFactor > MIN_ZOOM);
-  for (const b of [ui.full, ui.id, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.savePdf, ui.google, ui.streetView, ui.whatsHere, ...ui.pans]) b.disabled = !loaded;
+  for (const b of [ui.full, ui.id, ui.zoomWindow, ui.drag, ui.overviewButton, ui.legendItem, ui.scaleBar, ui.mapScale, ui.northArrow, ui.share, ui.measure, ui.area, ui.latLon, ui.copyLatLon, ui.bookmarks, ui.markups, ui.savePdf, ui.google, ui.streetView, ui.whatsHere, ...ui.pans]) b.disabled = !loaded;
   ui.elevation.disabled = !loaded || profileLayer() < 0;        // Elevation needs a contour layer.
-  for (const b of [ui.route, ui.multiStop, ui.driveTime, ui.rings]) b.disabled = !(loaded && cfg && cfg.routing);
+  for (const b of [ui.route, ui.multiStop]) b.disabled = !(loaded && cfg && cfg.routing);
   $('btnLocate').hidden = !loaded;
   $('btnLocateMenu').disabled = !loaded;
   $('btnFollow').disabled = !loaded;
@@ -656,8 +676,8 @@ function paint() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = cssColor(background);
   ctx.fillRect(0, 0, W, H);
-  if (!data || W < 2 || H < 2) return;
-  checkFollowMoved();          // Follow my location pauses when the map is moved.
+  if (!data || W < 2 || H < 2) { ui.overview.hidden = true; return; }
+  checkFollowMoved();          // Follow my GPS location pauses when the map is moved.
 
   // Start a new background drawing if the view has changed (not while dragging: the overscan
   // margin is shown meanwhile, and the map is redrawn when the button is released).
@@ -673,18 +693,23 @@ function paint() {
   if (mapImage) drawMapImage();
   if (found) drawFound();
   if (highlight) drawHighlight();
-  drawDriveArea();            // Area within time limit, Area by time rings.
   drawMeasureLine();          // Distance and Area.
   drawMarkups();              // Markups.
   drawMarks();                // Bookmarks > Mark Here.
   drawGoToDot();              // Lat, Lon.
-  drawMyLocation();           // Show my location.
+  drawMyLocation();           // Show my GPS location.
   drawRoute();
+  if (shareDot) drawDotAt(centerLon, centerLat);      // Share this View, while its window is open.
+  drawZoomWindow();
   ctx.restore();
   if (!dragging) scheduleSaveLastView();
   const R = furnitureRect();
   const legendRight = drawLegend(R);
-  drawScaleBar(scaleBarRect(R, legendRight), legendRight);
+  placeOverview();
+  if (mapItems.scaleBar) {
+    const at = scaleBarPlace(R, legendRight);
+    drawScaleBar(at.R, at.minLeft);
+  }
   drawNorthArrow(R);
   drawMapTip();               // MapTips: on top of everything, upright.
 }
@@ -708,22 +733,28 @@ function furnitureRect() {
   return r.right > r.left && r.bottom > r.top ? r : { left: 0, top: 0, right: W, bottom: H };
 }
 
-/** R made narrower so the scale bar stays left of the zoom box when they are at the same height;
- *  when that leaves too little room right of the legend (legendRight), R ends above the zoom box instead. */
-function scaleBarRect(R, legendRight = 0) {
-  const el = ui.zoomLabel;
-  if (!el.textContent || !el.offsetWidth) return R;
-  const left = el.offsetLeft * dpr, top = el.offsetTop * dpr, gap = 4 * dpr;
-  if (R.bottom <= top - gap || R.right <= left) return R;
-  const right = Math.max(R.left + 1, left - gap);
-  if (right - Math.max(R.left, legendRight) < SCALEBAR_ROOM_MM * 96 * dpr / 25.4) {
-    // Above the zoom box, and above the my-location button that sits over it.
-    const loc = $('btnLocate');
-    const above = loc && !loc.hidden && loc.offsetWidth ? Math.min(top, loc.offsetTop * dpr) : top;
-    return { ...R, bottom: Math.max(R.top + 1, above - gap) };
+/**
+ * Where the scale bar goes, {R, minLeft}: at the bottom of R, right of the legend (its right edge: legendRight) and left of the
+ * scale box (without it, of the round location button).  With too little room there: below the legend if the map goes on below it,
+ * else right of the legend, above the location button and the locator.
+ */
+function scaleBarPlace(R, legendRight) {
+  const gap = 4 * dpr, roomy = SCALEBAR_ROOM_MM * 96 * dpr / 25.4;
+  const shown = [ui.zoomLabel, $('btnLocate'), ui.overview].filter((el) => !el.hidden && el.offsetWidth > 0)
+    .map((el) => ({ left: el.offsetLeft * dpr, top: el.offsetTop * dpr, bottom: (el.offsetTop + el.offsetHeight) * dpr }));
+  const need = SCALEBAR_HIGH * dpr;      // The height it takes, with its margin.
+  const rightAt = (bottom, right) => shown.reduce((r, b) => (b.top - gap < bottom && b.bottom + gap > bottom - need ? Math.min(r, b.left - gap) : r), right);
+  const right = rightAt(R.bottom, R.right);
+  if (right - Math.max(R.left, legendRight) >= roomy) return { R: { ...R, right }, minLeft: legendRight };
+  if (legendRight > 0) {
+    const under = legendRows.reduce((y, r) => (r ? Math.max(y, r.y + r.h) : y), legendTitleRect ? legendTitleRect.y + legendTitleRect.h : 0);
+    const low = rightAt(H, W);
+    if (H - under > need + gap && low >= roomy) return { R: { left: 0, top: R.top, right: low, bottom: H }, minLeft: 0 };
   }
-  return { ...R, right };
+  const top = shown.reduce((y, b) => Math.min(y, b.top - gap), R.bottom);
+  return { R: { left: R.left, top: R.top, right: W, bottom: Math.max(R.top + need, top) }, minLeft: legendRight };
 }
+const SCALEBAR_HIGH = 46;      // CSS pixels.
 const SCALEBAR_ROOM_MM = 45;   // Room the scale bar needs beside the zoom box (its longest bar is SCALEBAR_MAX_MM).
 
 function startRender(v) {
@@ -1252,8 +1283,11 @@ function drawAreaShape(pts, cur) {
 
 /** Lat, Lon: the pale see-through yellow dot. */
 function drawGoToDot() {
-  if (!goTo) return;
-  const s = toScreen(goTo.lon, goTo.lat), r = 10 * dpr;
+  if (goTo) drawDotAt(goTo.lon, goTo.lat);
+}
+
+function drawDotAt(lon, lat) {
+  const s = toScreen(lon, lat), r = 10 * dpr;
   ctx.beginPath();
   ctx.ellipse(s.x + dragOffset.x, s.y + dragOffset.y, r, r, 0, 0, 2 * Math.PI);
   ctx.fillStyle = 'rgba(255,255,0,0.5)';
@@ -1324,7 +1358,7 @@ function drawScaleBar(R, minLeft = 0) {
   ctx.lineWidth = 1;
   ctx.strokeRect(x + 0.5, y + 0.5, Math.round(barW), Math.round(barH));
   ctx.fillStyle = '#000';
-  ctx.fillText('0', x - ctx.measureText('0').width / 2, y - textH);
+  if (barW > labelW / 2 + 10 * dpr) ctx.fillText('0', x - ctx.measureText('0').width / 2, y - textH);      // Not on a bar so short that the texts would overlap.
   ctx.fillText(label, x + barW - labelW / 2, y - textH);
 }
 
@@ -1340,10 +1374,11 @@ function drawNorthArrow(R) {
   const top = nTop + nH;
   let bw = Math.max(w, nW) + 8 * dpr, bh = nH + h + 8 * dpr, bx = cx - bw / 2, by = nTop - 4 * dpr;
   if (rotation) { cx -= (bh - bw) / 2; bx = cx - bh / 2; bw = bh; }   // Turned: a square box (same right edge), so the arrow fits at any angle.
-  ctx.fillStyle = 'rgba(255,255,255,0.784)';
-  ctx.fillRect(bx, by, bw, bh);
   northArrowBox = { left: bx, top: by, right: bx + bw, bottom: by + bh };
   placeRotateBox();
+  if (!mapItems.northArrow) return;        // Settings > North Arrow: hidden, and Rotate with it.
+  ctx.fillStyle = 'rgba(255,255,255,0.784)';
+  ctx.fillRect(bx, by, bw, bh);
   ctx.save();
   if (rotation) {
     const mx = bx + bw / 2, my = by + bh / 2;
@@ -1444,7 +1479,7 @@ function drawLegend(R) {
   legendTitleRect = null;
   legendTipRects = cfg ? cfg.layers.map(() => null) : [];
   legendFoldRects = cfg ? cfg.layers.map(() => null) : [];
-  if (!cfg || !data) return 0;
+  if (!cfg || !data || !mapItems.legend) return 0;          // Settings > Legend: hidden.
   const pxPerMm = 96 * dpr / 25.4;
   const margin = 4 * pxPerMm, pad = 4 * dpr, gap = 6 * dpr;
   const sampleW = 8 * pxPerMm;
@@ -1568,8 +1603,8 @@ function drawLegend(R) {
 // ======================================================================================
 // Modes: ID, Measure Dist and the others exclude each other.  With no tool on, one finger moves the map; two fingers always zoom.
 function setCursor() {
-  canvas.classList.toggle('cross', idMode || measureMode || routeMode || copyMode || markupMode || driveMode || streetViewMode || elevMode || whatsMode);
-  canvas.classList.toggle('grab', rotateMode);
+  canvas.classList.toggle('cross', idMode || measureMode || zoomWindowMode || routeMode || copyMode || markupMode || streetViewMode || elevMode || whatsMode);
+  canvas.classList.toggle('grab', dragMode || rotateMode);
 }
 
 /** The box at the top of the map; with onCancel (Lat-Lon, Elevation) it has a Cancel button in its lower right corner. */
@@ -1587,12 +1622,57 @@ function showPrompt(text, onCancel) {
   if (rotation) invalidate();           // The turned map's north arrow sits below the prompt.
 }
 
+/** Wind: drag a box with one finger to zoom to it; it stays on for the next box.  Two fingers still move and zoom the map. */
+function setZoomWindowMode(on) {
+  if (on) endOtherTools(ui.zoomWindow);      // First: ending a tool clears the prompt.
+  zoomWindowMode = on;
+  windowDrag = null;
+  ui.zoomWindow.setAttribute('aria-pressed', String(on));
+  if (on) showPrompt(WINDOW_PROMPT, () => setZoomWindowMode(false));
+  else if (ui.prompt.textContent.startsWith('Window:')) showPrompt('');      // Not the next tool's prompt.
+  setCursor();
+  invalidate();
+}
+
+/** The finger was lifted: zoom to the box dragged (a very small one was a slip of the finger). */
+function finishWindow() {
+  const { a, b } = windowDrag, rectW = Math.abs(b.x - a.x), rectH = Math.abs(b.y - a.y), m = marginPx();
+  windowDrag = null;
+  invalidate();
+  if (rectW < mmPx(3) || rectH < mmPx(3)) return;
+  const ll = screenToLatLon(mid(a, b));
+  centerLon = ll.lon;
+  centerLat = ll.lat;
+  setZoom(zoomFactor * Math.min(Math.max(1, W - 2 * m) / rectW, Math.max(1, H - 2 * m) / rectH));
+}
+
+function drawZoomWindow() {
+  if (!windowDrag) return;
+  const { a, b } = windowDrag, x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(a.x - b.x), h = Math.abs(a.y - b.y);
+  ctx.fillStyle = 'rgba(65,105,225,0.16)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgb(65,105,225)';
+  ctx.lineWidth = 2 * dpr;
+  ctx.setLineDash([6 * dpr, 3 * dpr]);
+  ctx.strokeRect(x, y, w, h);
+  ctx.setLineDash([]);
+}
+
+/** Drag: no other tool is on, and one finger moves the map wherever it goes down, also on the legend. */
+function setDragMode(on) {
+  if (on) endOtherTools(ui.drag);
+  dragMode = on;
+  ui.drag.setAttribute('aria-pressed', String(on));
+  if (on) showPrompt(DRAG_PROMPT);
+  else if (ui.prompt.textContent.startsWith('Drag:')) showPrompt('');
+  setCursor();
+}
+
 function setIdMode(on) {
   if (on && measureMode) setMeasureMode(false);
   if (on && routeMode) setRouteMode(false);
   if (on && copyMode) setCopyMode(false);
   if (on && markupMode) setMarkupMode(false);
-  if (on && driveMode) setDriveMode(false);
   idMode = on;
   if (!on) closeRecord();
   ui.id.setAttribute('aria-pressed', String(on));
@@ -1605,7 +1685,6 @@ function setMeasureMode(on) {
   if (on && routeMode) setRouteMode(false);
   if (on && copyMode) setCopyMode(false);
   if (on && markupMode) setMarkupMode(false);
-  if (on && driveMode) setDriveMode(false);
   measureMode = on;
   ui.measure.setAttribute('aria-pressed', String(on && !measureArea));
   ui.area.setAttribute('aria-pressed', String(on && measureArea));
@@ -1720,14 +1799,36 @@ function askLatLon() {
   dlg.showModal();
 }
 
-// ---- Copy Lat Lon: the next tap (not a drag) on the map copies that point ----
+// ---- Coordinates: choose Lat-Lon, UTM and/or State Plane; then each tap (not a drag) on the map shows and copies that point ----
+/** The Coordinates... entry: ask which coordinates to show, then start; choosing it again ends it. */
+function chooseCoordinates() {
+  closeToolsMenu();
+  if (!data) return;
+  if (copyMode) { setCopyMode(false); return; }
+  const dlg = $('coordDlg'), boxes = { latLon: $('coLatLon'), utm: $('coUtm'), statePlane: $('coPlane') }, note = $('coNote');
+  for (const k in boxes) boxes[k].checked = coordKinds[k];
+  note.textContent = '';
+  let ok = false;
+  $('coOk').onclick = (e) => {
+    e.preventDefault();
+    if (!Object.values(boxes).some((b) => b.checked)) { note.textContent = 'Tick at least one.'; return; }
+    for (const k in boxes) coordKinds[k] = boxes[k].checked;
+    ok = true;
+    dlg.close('ok');
+  };
+  $('coCancel').onclick = () => dlg.close('cancel');
+  dlg.onclose = () => { if (ok) { endOtherTools(ui.copyLatLon); setCopyMode(true); } canvas.focus(); };
+  dlg.showModal();
+  $('coOk').focus();
+}
+
 function setCopyMode(on) {
   if (on && idMode) setIdMode(false);
   if (on && measureMode) setMeasureMode(false);
   if (on && routeMode) setRouteMode(false);
   if (on && markupMode) setMarkupMode(false);
-  if (on && driveMode) setDriveMode(false);
   copyMode = on;
+  copiedText = [];
   ui.copyLatLon.setAttribute('aria-pressed', String(on));
   showPrompt(on ? COPY_PROMPT : '', () => setCopyMode(false));
   setCursor();
@@ -1738,16 +1839,21 @@ function latLonText(lat, lon) {
   return `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
 }
 
-/** A tap of Copy Lat Lon: copy the point and mark it with the pale yellow dot (the tool stays on for the next tap). */
+/** A tap of Coordinates: show the point, copy every point tapped so far, and mark it with the pale yellow dot (the tool stays on for the next tap). */
 function copyLatLonAt(p) {
-  const ll = screenToLatLon(p), text = latLonText(ll.lat, ll.lon);
+  const ll = screenToLatLon(p), lines = coordinateLines(ll.lat, ll.lon, coordKinds);
   goTo = { lat: ll.lat, lon: ll.lon };
   invalidate();
-  const show = (note) => { if (copyMode) showPrompt(`Lat-Lon:  ${text}  (${note}).  Tap another spot, or Cancel.`, () => setCopyMode(false)); };   // In the box at the top, as Elevation.
-  const done = () => show('copied');
+  copiedText.push(`${copiedText.length + 1}.  ${lines.join('\n    ')}`);
+  const count = copiedText.length, onlyLatLon = coordKinds.latLon && !coordKinds.utm && !coordKinds.statePlane;
+  const text = count === 1 && onlyLatLon ? latLonText(ll.lat, ll.lon) : copiedText.join('\n\n');      // One Lat-Lon: ready to paste into Find > Lat-Lon.
+  const show = (note) => {               // In the box at the top; not when another tap came first.
+    if (copyMode && copiedText.length === count) showPrompt(`${lines.join('\n')}\n(${note})  Tap another spot, or Cancel.`, () => setCopyMode(false));
+  };
+  const done = () => show(count === 1 ? 'copied' : `${count} points copied`);
   const failed = () => {
     show('not copied');
-    showMessage('Lat-Lon', `This browser did not allow copying.  The point is ${text}`);
+    showMessage('Coordinates', `This browser did not allow copying.\n\n${text}`);
   };
   const oldWay = () => (copyTextOldWay(text) ? done() : failed());   // For browsers that refuse the clipboard API.
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, oldWay);
@@ -1834,7 +1940,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=79', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=80', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -1855,7 +1961,7 @@ function routeRequest(type, payload) {
 
 /** After loading: Route is in the Tools list when the configuration has ROADS_SHAPEFILE. */
 function setupRouting(c) {
-  for (const b of [ui.route, ui.multiStop, ui.driveTime, ui.rings]) {
+  for (const b of [ui.route, ui.multiStop]) {
     b.disabled = !data || !c.routing;
     b.title = c.routing ? '' : 'Not set up in the config file (ROADS_SHAPEFILE)';
   }
@@ -1911,15 +2017,14 @@ function setRouteMode(on) {
   if (on && measureMode) setMeasureMode(false);
   if (on && copyMode) setCopyMode(false);
   if (on && markupMode) setMarkupMode(false);
-  if (on && driveMode) setDriveMode(false);
-  if (on) { clearDriveArea(); clearRoute(); }   // A new Route starts with no route (Start-Stop: no list either).
+  if (on) clearRoute();   // A new Route starts with no route (Start-Stop: no list either).
   routeMode = on;
   routeStart = null;
   routeExtending = false;               // A new Route starts a new route.
   ui.route.setAttribute('aria-pressed', String(on && !routeMulti));
   ui.multiStop.setAttribute('aria-pressed', String(on && routeMulti));
   ui.measureDone.hidden = !(measureMode || routeMode);
-  ui.measureEnd.hidden = !(measureMode || routeMode || driveMode);
+  ui.measureEnd.hidden = !(measureMode || routeMode);
   showPrompt(on ? routePrompt1() : '');
   setCursor();
   positionRouteBox();
@@ -2161,221 +2266,6 @@ function drawRouteDot(p, color, radius = 6) {
   ctx.stroke();
 }
 
-// ---- Show > Area within time limit, and Area by time rings (as DrawMapPC) ----
-// Area within time limit: tap a point, then type one or more numbers of minutes (for example 5,
-// 10, 15): the roads that can be reached from it in each time are shaded green, orange, red,
-// purple and blue.  Area by time rings: tap a point, then tick 5 to 10 and/or 10 to 15 minutes:
-// only the roads first reached in that time are shaded (orange, red); nothing past 15 minutes.
-// The box lists the miles of road in each.  The Route tools' road network is used (downloaded the
-// first time).  Another tap replaces the area; End stops the tool; ✕ removes the area.
-const DRIVE_COLORS = ['rgba(0,170,60,0.86)', 'rgba(255,150,0,0.86)', 'rgba(220,30,30,0.86)', 'rgba(150,60,200,0.86)', 'rgba(0,110,230,0.86)'];
-const DRIVE_COLOR_NAMES = ['green', 'orange', 'red', 'purple', 'blue'];
-const DRIVE_MAX_MINUTES = 120;
-let driveMode = false, driveInfo = null, driveBusy = false, driveMinutesText = '5, 10, 15';
-let driveBeyond = false;                // True: driveMode is Area by time rings.
-let ring10 = true, ring15 = true;       // The rings last ticked.
-function driveToolName() { return driveBeyond ? 'Area by time rings' : 'Area within time limit'; }
-function drivePrompt() {
-  return driveBeyond ? 'Area by time rings: tap the starting point, then tick the rings.  End stops it; ✕ removes the area.'
-    : 'Area within time limit: tap the starting point, then type the minutes.  End stops it; ✕ removes the area.';
-}
-
-/** Area within time limit (beyond false) or Area by time rings (true) chosen in the Tools list: on (loading the network if needed), switch, or off. */
-async function toggleDrive(beyond) {
-  if (!data || !cfg.routing) return;
-  if (driveMode && driveBeyond === beyond) { setDriveMode(false); return; }
-  if (driveMode) setDriveMode(false);
-  driveBeyond = beyond;
-  setDriveMode(true);
-  if (routeReady) return;
-  showPrompt(driveToolName() + ': downloading the road network...');
-  const ok = await ensureRouting();
-  if (!driveMode) return;
-  if (ok) showPrompt(drivePrompt());
-  else setDriveMode(false);
-}
-
-/** The ring color: orange for the 5 to 10 minute ring, red for 10 to 15. */
-function beyondColorIndex(minutes) { return minutes <= 10 ? 1 : 2; }
-
-function setDriveMode(on) {
-  if (on && idMode) setIdMode(false);
-  if (on && measureMode) setMeasureMode(false);
-  if (on && routeMode) setRouteMode(false);
-  if (on && copyMode) setCopyMode(false);
-  if (on && markupMode) setMarkupMode(false);
-  if (on) { clearRoute(); clearDriveArea(); }
-  driveMode = on;
-  ui.driveTime.setAttribute('aria-pressed', String(on && !driveBeyond));
-  ui.rings.setAttribute('aria-pressed', String(on && driveBeyond));
-  ui.measureDone.hidden = !(measureMode || routeMode);
-  ui.measureEnd.hidden = !(measureMode || routeMode || driveMode);
-  showPrompt(on ? drivePrompt() : '');
-  setCursor();
-  positionRouteBox();
-  invalidate();
-}
-
-function clearDriveArea() {
-  if (!driveInfo) return;
-  driveInfo = null;
-  ui.routeText.textContent = '';
-  ui.routeBox.hidden = true;
-  invalidate();
-}
-
-/** The numbers in text (commas, spaces or semicolons between them), smallest first: {values} or {error}. */
-function parseDriveMinutes(text) {
-  const values = [];
-  for (const part of text.split(/[\s,;]+/).filter((s) => s.length > 0)) {
-    const v = Number(part);
-    if (!Number.isFinite(v)) return { error: `"${part}" is not a number.` };
-    if (v <= 0 || v > DRIVE_MAX_MINUTES) return { error: `Each number of minutes must be more than 0 and at most ${DRIVE_MAX_MINUTES}.` };
-    if (!values.includes(v)) values.push(v);
-  }
-  if (values.length === 0) return { error: 'Type at least one number of minutes.' };
-  if (values.length > DRIVE_COLORS.length) return { error: `Type at most ${DRIVE_COLORS.length} numbers.` };
-  return { values: values.sort((a, b) => a - b) };
-}
-
-/** Ask for the minutes: the numbers, or null if the user cancels. */
-function askDriveMinutes() {
-  return new Promise((resolve) => {
-    const dlg = $('dtDlg'), input = $('dtMinutes'), note = $('dtNote');
-    let answer = null;
-    input.value = driveMinutesText;
-    note.textContent = '';
-    $('dtOk').onclick = (e) => {
-      e.preventDefault();
-      const r = parseDriveMinutes(input.value);
-      if (r.error) { note.textContent = r.error; return; }
-      answer = r.values;
-      driveMinutesText = r.values.join(', ');
-      dlg.close('ok');
-    };
-    $('dtCancel').onclick = () => dlg.close('cancel');
-    dlg.onclose = () => resolve(answer);
-    dlg.showModal();
-  });
-}
-
-/** Ask for the rings: [10] (5 to 10 minutes), [15] (10 to 15) or both, or null if the user cancels. */
-function askRingMinutes() {
-  return new Promise((resolve) => {
-    const dlg = $('ringsDlg'), a = $('ring10'), b = $('ring15'), note = $('ringsNote');
-    let answer = null;
-    a.checked = ring10;
-    b.checked = ring15;
-    note.textContent = '';
-    $('ringsOk').onclick = (e) => {
-      e.preventDefault();
-      if (!a.checked && !b.checked) { note.textContent = 'Tick at least one.'; return; }
-      ring10 = a.checked;
-      ring15 = b.checked;
-      answer = [...(ring10 ? [10] : []), ...(ring15 ? [15] : [])];
-      dlg.close('ok');
-    };
-    $('ringsCancel').onclick = () => dlg.close('cancel');
-    dlg.onclose = () => resolve(answer);
-    dlg.showModal();
-  });
-}
-
-async function driveClick(p) {
-  if (!routeReady || driveBusy || mapScale <= 0) return;
-  const clicked = screenToLatLon(p);
-  driveBusy = true;
-  try {
-    const s = await routeRequest('snap', clicked);
-    if (!s.point) {
-      showPrompt(`${driveToolName()}: no drivable road within ${MAX_SNAP_FEET.toLocaleString()} ft of that point.  Tap another point.`);
-      return;
-    }
-    const minutes = driveBeyond ? await askRingMinutes() : await askDriveMinutes();
-    if (!minutes || !driveMode) return;                // Cancel in the box skips this tap.
-    const info = (await routeRequest(driveBeyond ? 'driveRings' : 'driveTime', { from: clicked, minutes })).info;
-    if (!driveMode) return;
-    if (!info.found) {
-      showPrompt(`${driveToolName()}: ${info.message}  Tap another point.`);
-      return;
-    }
-    driveInfo = info;
-    showPrompt(drivePrompt());
-    showDriveText();
-    fitDriveArea();
-    invalidate();
-  } catch (err) {
-    showMessage(driveToolName(), 'The area could not be worked out: ' + err.message);
-  } finally {
-    driveBusy = false;
-  }
-}
-
-function showDriveText() {
-  const lines = [`${driveToolName()} from ${driveInfo.start.lat.toFixed(6)}, ${driveInfo.start.lon.toFixed(6)}`];
-  if (driveInfo.snapMeters >= 1) lines.push(`(moved ${formatDistance(driveInfo.snapMeters)} to the nearest road)`);
-  const mi = (m) => (m / 1609.344).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  driveInfo.bands.forEach((b, i) => {
-    if (driveBeyond) {
-      lines.push(`${String(b.fromMinutes).padStart(2)} to ${String(b.minutes).padStart(2)} min  ${DRIVE_COLOR_NAMES[beyondColorIndex(b.minutes)].padEnd(7)} ${mi(b.meters)} mi of road`);
-    } else {
-      lines.push(`${String(b.minutes).padStart(4)} min  ${DRIVE_COLOR_NAMES[i].padEnd(7)} ${mi(b.meters)} mi of road`);
-    }
-  });
-  if (!driveInfo.onMainNetwork) lines.push('This road is not joined to the main road network.');
-  ui.routeText.textContent = lines.join('\n');
-  ui.routeText.style.whiteSpace = 'pre';
-  ui.routeExport.hidden = true;
-  ui.routeBox.hidden = false;
-  positionRouteBox();
-}
-
-/** Zoom out (keeping the scale if it already fits) so the whole area is on screen. */
-function fitDriveArea() {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const band of driveInfo.bands) {
-    const c = band.coords;
-    for (let i = 0; i < c.length; i += 2) {
-      if (c[i] < minX) minX = c[i];
-      if (c[i] > maxX) maxX = c[i];
-      if (c[i + 1] < minY) minY = c[i + 1];
-      if (c[i + 1] > maxY) maxY = c[i + 1];
-    }
-  }
-  if (minX === Infinity) return;
-  computeTransform(W, H);
-  const a = toScreen(minX, maxY), b = toScreen(maxX, minY);
-  const m = marginPx();
-  if (a.x >= m && a.y >= m && b.x <= W - m && b.y <= H - m) return;
-  const rectW = Math.max(1, b.x - a.x), rectH = Math.max(1, b.y - a.y);
-  const ratio = Math.min(Math.max(1, W - 2 * m) / rectW, Math.max(1, H - 2 * m) / rectH) * 0.9;
-  centerLon = (minX + maxX) / 2;
-  centerLat = (minY + maxY) / 2;
-  setZoom(zoomFactor * Math.min(1, ratio));
-}
-
-function drawDriveArea() {
-  if (!driveInfo) return;
-  ctx.lineWidth = 6 * dpr;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  // The longest time first, so each shorter time is drawn over it.
-  for (let i = driveInfo.bands.length - 1; i >= 0; i--) {
-    const { coords, starts, minutes } = driveInfo.bands[i];
-    ctx.strokeStyle = DRIVE_COLORS[driveBeyond ? beyondColorIndex(minutes) : i];
-    ctx.beginPath();
-    for (let k = 0; k < starts.length - 1; k++) {
-      for (let j = starts[k]; j < starts[k + 1]; j++) {
-        const s = toScreen(coords[2 * j], coords[2 * j + 1]);
-        if (j === starts[k]) ctx.moveTo(s.x + dragOffset.x, s.y + dragOffset.y); else ctx.lineTo(s.x + dragOffset.x, s.y + dragOffset.y);
-      }
-    }
-    ctx.stroke();
-  }
-  ctx.lineCap = 'butt';
-  drawRouteDot(driveInfo.start, '#ffffff', driveBeyond ? 12 : 6);   // Time rings: a dot twice the size.
-}
-
 // ---- ID ----
 const ID_PREFER_POINT_FEET = 25;   // A point (intersection) this close to the street found is shown instead.
 
@@ -2525,11 +2415,207 @@ function uprightAt(x, y, draw) {
   ctx.restore();
 }
 
+// ---- Settings > Locator map ("overview" in this code; as DrawMapPC's MainForm.Overview.vb) ----
+// The whole map in a small box, north up, with a red box around the part on the screen.  A click there, or dragging the red
+// box, moves the map at the same scale.  The gray bar moves the overview itself; a double-tap puts it back above the round location button.
+// Its place is kept as the distance from the lower right corner, so it follows the size of the window.
+const OVERVIEW_KEY = 'drawmap.overview', OVERVIEW_W = 84, OVERVIEW_H = 104, OVERVIEW_MIN_BOX = 7, OVERVIEW_BAR = 26;      // CSS pixels.
+const overview = { on: true, folded: false, fullH: 0, gap: null, view: null, key: '', image: null, layer: -2, busy: false, asked: null, corners: [], drag: null, grip: null };
+try {
+  const s = JSON.parse(localStorage.getItem(OVERVIEW_KEY) || '{}');
+  overview.on = s.off !== true;
+  overview.folded = s.folded === true;
+  if (s.gap && Number.isFinite(s.gap.x) && Number.isFinite(s.gap.y)) overview.gap = s.gap;
+} catch { /* Shown, at its first place. */ }
+ui.overviewButton.setAttribute('aria-pressed', String(overview.on));
+
+function saveOverview() {
+  try { localStorage.setItem(OVERVIEW_KEY, JSON.stringify({ off: !overview.on, folded: overview.folded, gap: overview.gap })); } catch { /* Not saved: it still works now. */ }
+}
+
+ui.overviewButton.onclick = () => {
+  overview.on = !overview.on;
+  ui.overviewButton.setAttribute('aria-pressed', String(overview.on));
+  saveOverview();
+  invalidate();
+};
+
+/** The arrow beside its title: only the title bar, or the whole overview again (as the legend's). */
+ui.overviewFold.onclick = () => {
+  overview.folded = !overview.folded;
+  saveOverview();
+  invalidate();
+  canvas.focus();
+};
+ui.overviewFold.onpointerdown = (e) => e.stopPropagation();         // Not a drag of the bar.
+ui.overviewFold.ondblclick = (e) => e.stopPropagation();
+
+// ---- Settings > Legend, Scale Bar, Map Scale, North Arrow (as DrawMapPC's MainForm.MapItems.vb) ----
+// A check box each, that shows the item on the map or hides it; kept in this browser.  Rotate is shown and hidden
+// with the north arrow.
+const MAP_ITEMS_KEY = 'drawmap.mapItems';
+const MAP_ITEM_BUTTONS = { legend: ui.legendItem, scaleBar: ui.scaleBar, mapScale: ui.mapScale, northArrow: ui.northArrow };
+try {
+  const s = JSON.parse(localStorage.getItem(MAP_ITEMS_KEY) || '{}');
+  for (const name of Object.keys(mapItems)) mapItems[name] = s[name] !== false;
+} catch { /* All shown. */ }
+for (const [name, b] of Object.entries(MAP_ITEM_BUTTONS)) b.setAttribute('aria-pressed', String(mapItems[name]));
+
+function showMapItem(name, on) {
+  mapItems[name] = on;
+  const b = MAP_ITEM_BUTTONS[name];
+  b.setAttribute('aria-pressed', String(on));
+  try { localStorage.setItem(MAP_ITEMS_KEY, JSON.stringify(mapItems)); } catch { /* Not saved: it still works now. */ }
+  hideMapTip();
+  ui.zoomLabel.hidden = !mapItems.mapScale;
+  if (name === 'northArrow') {         // Rotate goes with it: hiding ends Rotate, but a turned map stays turned.
+    if (!on) {
+      if (ui.rotateBox.contains(document.activeElement)) document.activeElement.blur();
+      endRotateDrag();
+      setRotateMode(false);
+    }
+    placeRotateBox();
+  }
+  setStatus(`${b.textContent} ${on ? 'shown on the map' : 'hidden.  Tools > Settings shows it again'}.`);
+  invalidate();
+}
+ui.zoomLabel.hidden = !mapItems.mapScale;
+for (const name of Object.keys(mapItems)) MAP_ITEM_BUTTONS[name].onclick = () => showMapItem(name, !mapItems[name]);
+
+/** Put the overview where it belongs and draw it: at each paint of the map. */
+function placeOverview() {
+  const el = ui.overview, box = data.searchBox, areaW = W / dpr, areaH = H / dpr, pad = 4;
+  const cos = Math.max(0.01, Math.cos((box.minY + box.maxY) / 2 * Math.PI / 180));
+  const w = (box.maxX - box.minX) * cos, h = box.maxY - box.minY;
+  const k = Math.min((OVERVIEW_W - 2 * pad) / w, (OVERVIEW_H - 2 * pad) / h);
+  const cw = Math.max(40, Math.round(w * k) + 2 * pad), ch = Math.max(40, Math.round(h * k) + 2 * pad);
+  el.hidden = !overview.on || areaW < 2 * cw || areaH < 2 * (ch + OVERVIEW_BAR + 3);         // Not in a window too small for it.
+  if (el.hidden) return;
+  const c = ui.overviewMap, pw = Math.round(cw * dpr), ph = Math.round(ch * dpr);
+  if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+  c.style.width = `${cw}px`;
+  c.style.height = `${ch}px`;
+  ui.overviewBar.style.width = `${cw}px`;          // The same width when folded, so the arrow stays under the finger.
+  el.classList.toggle('folded', overview.folded);
+  ui.overviewFold.setAttribute('aria-expanded', String(!overview.folded));
+  overview.fullH = ch + OVERVIEW_BAR + 3;                           // Open: with the title bar and the border.
+  const eW = el.offsetWidth, eH = el.offsetHeight, zoomTop = $('btnLocate').offsetTop;     // Above the round location button.
+  const x = overview.gap ? areaW - eW - overview.gap.x : areaW - eW - 8;
+  const y = overview.gap ? areaH - overview.fullH - overview.gap.y : zoomTop - eH - 8;
+  el.style.left = `${Math.max(0, Math.min(areaW - eW, x))}px`;
+  el.style.top = `${Math.max(0, Math.min(areaH - eH, y))}px`;
+
+  const kd = k * dpr;
+  overview.view = { kx: kd * cos, ky: kd, ox: pw / 2 - (box.minX + box.maxX) / 2 * kd * cos, oy: ph / 2 + (box.minY + box.maxY) / 2 * kd, width: pw, height: ph };
+  askOverview();
+  // The part of the map on the screen.
+  const v = overview.view;
+  overview.corners = [[0, 0], [W, 0], [W, H], [0, H]].map(([sx, sy]) => {
+    const q = toFrame({ x: sx, y: sy }), ll = screenToLatLon({ x: q.x - dragOffset.x, y: q.y - dragOffset.y });
+    return { x: v.ox + ll.lon * v.kx, y: v.oy - ll.lat * v.ky };
+  });
+  drawOverview();
+}
+
+/** Its picture: asked for again when its size changes, and when another layer has come (that one may cover more ground). */
+async function askOverview() {
+  const v = overview.view, forData = data, key = [v.width, v.height, v.ox, v.oy, v.kx].join();
+  const ready = data.layers.filter((L) => !L.pending).length;
+  const a = overview.asked;
+  if (overview.busy || (a && a.data === data && a.key === key && a.ready === ready)) return;
+  const same = a && a.data === data && a.key === key;
+  if (a && a.data !== data) overview.image = null;            // Another folder's map.
+  overview.asked = { data, key, ready };
+  overview.busy = true;
+  try {
+    const res = await request('overview', { view: v, have: same ? overview.layer : -2 });
+    if (data === forData && res.bitmap) {
+      if (overview.image) overview.image.close();
+      overview.image = res.bitmap;
+      overview.layer = res.layerIndex;
+    }
+  } catch { /* Only the red box shows. */ }
+  overview.busy = false;
+  invalidate();
+}
+
+function drawOverview() {
+  const c = ui.overviewMap, g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  if (overview.image) g.drawImage(overview.image, 0, 0, c.width, c.height);
+  let pts = overview.corners;
+  if (pts.length !== 4) return;
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), min = OVERVIEW_MIN_BOX * dpr;
+  const cx = (pts[0].x + pts[2].x) / 2, cy = (pts[0].y + pts[2].y) / 2;
+  if (Math.max(...xs) - Math.min(...xs) < min && Math.max(...ys) - Math.min(...ys) < min) {
+    pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ x: cx + a * min / 2, y: cy + b * min / 2 }));
+  }
+  if (overview.drag) pts = pts.map((p) => ({ x: p.x + overview.drag.x - cx, y: p.y + overview.drag.y - cy }));
+  if (!rotation) pts = pts.map((p) => ({ x: Math.max(dpr, Math.min(c.width - dpr, p.x)), y: Math.max(dpr, Math.min(c.height - dpr, p.y)) }));   // Its edges stay in sight when the screen shows more than the map.
+  g.beginPath();
+  pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+  g.closePath();
+  const whole = !rotation && pts[2].x - pts[0].x > c.width - 8 * dpr && pts[2].y - pts[0].y > c.height - 8 * dpr;      // The screen shows it all: only the outline.
+  g.fillStyle = 'rgba(255,0,0,0.16)';
+  if (!whole) g.fill();
+  g.strokeStyle = 'red';
+  g.lineWidth = 1.5 * dpr;
+  g.stroke();
+}
+
+function inOverview(e) {
+  const c = ui.overviewMap, r = c.getBoundingClientRect();
+  return { x: Math.max(0, Math.min(c.width, (e.clientX - r.left) * dpr)), y: Math.max(0, Math.min(c.height, (e.clientY - r.top) * dpr)) };
+}
+ui.overviewMap.onpointerdown = (e) => {
+  if (e.button !== 0 || !data) return;
+  e.preventDefault();
+  canvas.focus();
+  ui.overviewMap.setPointerCapture(e.pointerId);
+  overview.drag = inOverview(e);
+  drawOverview();
+};
+ui.overviewMap.onpointermove = (e) => {
+  if (!overview.drag) return;
+  overview.drag = inOverview(e);
+  drawOverview();
+};
+ui.overviewMap.onpointerup = (e) => {
+  if (!overview.drag) return;
+  const p = inOverview(e), v = overview.view;
+  overview.drag = null;
+  if (!data) return;
+  centerLon = (p.x - v.ox) / v.kx;
+  centerLat = (v.oy - p.y) / v.ky;
+  recordView();
+  invalidate();
+};
+ui.overviewMap.onpointercancel = () => { overview.drag = null; invalidate(); };
+
+ui.overviewBar.onpointerdown = (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  ui.overviewBar.setPointerCapture(e.pointerId);
+  overview.grip = { x: e.clientX - ui.overview.offsetLeft, y: e.clientY - ui.overview.offsetTop, x0: e.clientX, y0: e.clientY };
+};
+ui.overviewBar.onpointermove = (e) => {
+  const g = overview.grip, el = ui.overview;
+  if (!g || (g.x0 === e.clientX && g.y0 === e.clientY)) return;
+  g.x0 = NaN;                                        // It has moved.
+  const areaW = W / dpr, areaH = H / dpr;
+  const x = Math.max(0, Math.min(areaW - el.offsetWidth, e.clientX - g.x)), y = Math.max(0, Math.min(areaH - el.offsetHeight, e.clientY - g.y));
+  overview.gap = { x: Math.round(areaW - el.offsetWidth - x), y: Math.round(areaH - overview.fullH - y) };          // Folded or open, its title bar stays there.
+  invalidate();
+};
+ui.overviewBar.onpointerup = ui.overviewBar.onpointercancel = () => { if (overview.grip) { overview.grip = null; saveOverview(); } };
+ui.overviewBar.ondblclick = () => { overview.gap = null; saveOverview(); invalidate(); };
+
 function pointerAngle(p) { return Math.atan2(p.y - H / 2, p.x - W / 2); }
 
 function onNorthArrow(p) {
   const b = northArrowBox;
-  return !!b && p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom;
+  return mapItems.northArrow && !!b && p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom;
 }
 
 /** Set the rotation (degrees clockwise, kept from 0 to 360). */
@@ -2553,7 +2639,7 @@ function showRotation() {
 /** The Rotate button and the degrees box go just below the north arrow. */
 function placeRotateBox() {
   const b = northArrowBox, el = ui.rotateBox;
-  el.hidden = !data || !b;
+  el.hidden = !data || !b || !mapItems.northArrow;
   if (el.hidden) return;
   el.style.left = `${Math.min((b.left + b.right) / 2 / dpr - el.offsetWidth / 2, W / dpr - el.offsetWidth - 6)}px`;   // Never past the right edge.
   el.style.top = `${b.bottom / dpr + 6}px`;
@@ -2654,25 +2740,45 @@ function endPinch() {
   setZoom(zoomFactor);                   // Records the view and draws the map at the new scale.
 }
 
+/** Drag is on: a tap on the legend or the north arrow still does what it always does.  False when it was elsewhere. */
+function tapOnLegend(sp) {
+  const tip = legendTipAt(sp), fold = legendFoldAt(sp), row = legendRowAt(sp);
+  if (onLegendTitle(sp)) setLegendFolded(!legendFolded);
+  else if (tip >= 0) setMapTip(tip, !isMapTipOn(tip));
+  else if (fold >= 0) foldLegendLayer(fold, !isLegendLayerFolded(fold));
+  else if (row >= 0) toggleLayer(row);
+  else if (onNorthArrow(sp)) northUp();
+  else return false;
+  return true;
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
   if (!data || mapScale <= 0) return;
   const sp = eventPos(e), p = toFrame(sp);
   touches.set(e.pointerId, sp);
   try { canvas.setPointerCapture(e.pointerId); } catch { /* Not capturable. */ }
-  if (touches.size === 2) { legendClick = -1; tipClick = -1; foldClick = -1; legendDrag = null; hideMapTip(); startPinch(); return; }
+  if (touches.size === 2) { legendClick = -1; tipClick = -1; foldClick = -1; legendDrag = null; windowDrag = null; hideMapTip(); startPinch(); return; }
   if (touches.size > 2 || pinch || pinchEnded || e.button !== 0) return;
   lastDragMoved = false;
-  // A tap on a legend row turns its layer off or on (whatever tool is active).
-  if (onLegendTitle(sp)) { legendClick = -2; return; }   // The legend's title row: fold or open the legend.
-  hideMapTip();
-  tipClick = legendTipAt(sp);           // The MapTip bubble in a legend row: that layer's MapTips on or off.
-  if (tipClick >= 0) return;
-  foldClick = legendFoldAt(sp);         // The arrow beside a layer's name: hide or show its list.
-  if (foldClick >= 0) return;
-  legendClick = legendRowAt(sp);
-  if (legendClick >= 0) { legendPress(legendClick, sp); return; }   // On lifting: a tap turns it off or on, a drag moves it.
-  if (onNorthArrow(sp)) { arrowTap = true; return; }   // A tap on the north arrow puts north back up.
+  if (zoomWindowMode) {                 // Wind: this finger drags the box.
+    hideMapTip();
+    windowDrag = { a: p, b: p };
+    return;
+  }
+  if (dragMode) hideMapTip();           // Drag: the finger moves the map, also from the legend; a tap there works as usual (tapOnLegend).
+  else {
+    // A tap on a legend row turns its layer off or on (whatever tool is active).
+    if (onLegendTitle(sp)) { legendClick = -2; return; }   // The legend's title row: fold or open the legend.
+    hideMapTip();
+    tipClick = legendTipAt(sp);           // The MapTip bubble in a legend row: that layer's MapTips on or off.
+    if (tipClick >= 0) return;
+    foldClick = legendFoldAt(sp);         // The arrow beside a layer's name: hide or show its list.
+    if (foldClick >= 0) return;
+    legendClick = legendRowAt(sp);
+    if (legendClick >= 0) { legendPress(legendClick, sp); return; }   // On lifting: a tap turns it off or on, a drag moves it.
+    if (onNorthArrow(sp)) { arrowTap = true; return; }   // A tap on the north arrow puts north back up.
+  }
   if (rotateMode) {                                   // Rotate: the drag turns the map about its middle.
     rotating = { a0: pointerAngle(sp), r0: rotation };
     canvas.classList.add('move');
@@ -2690,6 +2796,7 @@ canvas.addEventListener('pointermove', (e) => {
   const sp = eventPos(e), p = toFrame(sp);
   if (touches.has(e.pointerId)) touches.set(e.pointerId, sp);
   if (pinch) { if (touches.size >= 2) movePinch(); return; }
+  if (windowDrag) { windowDrag.b = p; invalidate(); return; }
   if (legendDrag) { legendDragMove(sp, mmPx(2)); return; }   // Dragging a legend row.
   if (e.pointerType === 'mouse') canvas.classList.toggle('legendRow', !dragging && !rotating && (legendRowAt(sp) >= 0 || onLegendTitle(sp) || onNorthArrow(sp)));
   if (rotating) {
@@ -2729,6 +2836,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (pointerEnd(e, false) || !data) { legendClick = -1; tipClick = -1; foldClick = -1; legendDrag = null; arrowTap = false; return; }
   if (rotating) { endRotateDrag(); return; }
   const sp = eventPos(e), p = toFrame(sp);
+  if (windowDrag) { windowDrag.b = p; finishWindow(); return; }
   if (arrowTap) {                        // Lifted on the north arrow: north back up.
     arrowTap = false;
     if (e.button === 0 && onNorthArrow(sp)) northUp();
@@ -2764,9 +2872,9 @@ canvas.addEventListener('pointerup', (e) => {
       if (following) setStatus('Following is paused.  Tap the round location button to follow again.');
       return;
     }
+    if (dragMode && tapOnLegend(sp)) return;
     if (measureMode) addMeasurePoint(p);
     else if (routeMode) routeClick(p);
-    else if (driveMode) driveClick(p);
     else if (copyMode) copyLatLonAt(p);
     else if (elevMode) elevationTap(p);
     else if (whatsMode) whatsHereTap(p);
@@ -2786,7 +2894,7 @@ canvas.addEventListener('pointerup', (e) => {
     finishRoute();                      // Right-click finishes the route, as Done.
   }
 });
-canvas.addEventListener('pointercancel', (e) => { legendClick = -1; tipClick = -1; foldClick = -1; if (legendDrag) { legendDrag = null; canvas.classList.remove('move'); invalidate(); } arrowTap = false; endRotateDrag(); pointerEnd(e, true); });
+canvas.addEventListener('pointercancel', (e) => { if (windowDrag) { windowDrag = null; invalidate(); } legendClick = -1; tipClick = -1; foldClick = -1; if (legendDrag) { legendDrag = null; canvas.classList.remove('move'); invalidate(); } arrowTap = false; endRotateDrag(); pointerEnd(e, true); });
 canvas.addEventListener('lostpointercapture', () => { endDrag(); endRotateDrag(); });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Distance, Area: the rubber-band line goes when the mouse leaves the map.
@@ -2834,6 +2942,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]:modal')) return;   // A modal box handles its own Esc.
   if (!ui.toolsMenu.hidden) closeToolsMenu();
   else if (!ui.bmMenu.hidden) closeBookmarkMenu();
+  else if (zoomWindowMode) setZoomWindowMode(false);
+  else if (dragMode) setDragMode(false);
   else if (rotateMode) setRotateMode(false);
   else if (idMode) setIdMode(false);
   else if (copyMode) setCopyMode(false);
@@ -2842,18 +2952,20 @@ document.addEventListener('keydown', (e) => {
   else if (streetViewMode) setStreetViewMode(false);
   else if (markupMode) setMarkupMode(false);
   else if (measureMode) setMeasureMode(false);
-  else if (driveMode || driveInfo) { if (driveMode) setDriveMode(false); clearDriveArea(); }
+
   else if (routeMode || routeLegs.length || routeStart || !ui.routeBox.hidden) { setRouteMode(false); clearRoute(); }
   else if (found) clearFound();
   else if (goTo) { goTo = null; invalidate(); }          // Lat, Lon dot.
   else if (following) stopFollow();
-  else if (myLocation) { myLocation = null; invalidate(); }   // Show my location dot.
+  else if (myLocation) { myLocation = null; invalidate(); }   // Show my GPS location dot.
   else return;
   e.preventDefault();
 });
 
 // ---- Buttons ----
 ui.full.onclick = showFullExtent;
+ui.zoomWindow.onclick = () => { if (data) setZoomWindowMode(!zoomWindowMode); };
+ui.drag.onclick = () => { if (data) setDragMode(!dragMode); };
 ui.zoomIn.onclick = () => setZoom(zoomFactor * 2);
 ui.zoomOut.onclick = () => setZoom(zoomFactor / 2);
 ui.prev.onclick = () => stepView(-1);
@@ -2866,27 +2978,25 @@ ui.id.onclick = () => { closeToolsMenu(); if (data && !idBusy) setIdMode(!idMode
 ui.measure.onclick = () => toggleMeasure(false);
 ui.area.onclick = () => toggleMeasure(true);
 ui.latLon.onclick = askLatLon;
-ui.copyLatLon.onclick = () => { closeToolsMenu(); if (data) setCopyMode(!copyMode); };
+ui.copyLatLon.onclick = chooseCoordinates;
 ui.route.onclick = () => { closeToolsMenu(); toggleRoute(false); };
 ui.multiStop.onclick = () => { closeToolsMenu(); toggleRoute(true); };
-ui.driveTime.onclick = () => { closeToolsMenu(); toggleDrive(false); };
-ui.rings.onclick = () => { closeToolsMenu(); toggleDrive(true); };
 ui.routeExport.onclick = exportRouteToGoogle;
 // Done (on the map) finishes the measurement or route and keeps the tool on (the next tap starts a
 // new one); End turns Distance, Area or Route off.  A route stays on the map until its ✕ is tapped.
 ui.measureDone.onclick = () => { if (markupMode) { markupFinishLine(); return; } if (measureMode) finishMeasurement(); if (routeMode) finishRoute(); };
-ui.measureEnd.onclick = () => { if (measureMode) setMeasureMode(false); if (routeMode) setRouteMode(false); if (driveMode) setDriveMode(false); };
-ui.routeClear.onclick = () => { clearRoute(); clearDriveArea(); };
-$('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to use DrawMap Phone', HELP_TEXT + `\n\nDrawMap Phone version ${PUBLISHED}`); };
+ui.measureEnd.onclick = () => { if (measureMode) setMeasureMode(false); if (routeMode) setRouteMode(false); };
+ui.routeClear.onclick = clearRoute;
+$('btnHelp').onclick = () => { closeToolsMenu(); showMessage('How to Use Program', HELP_TEXT + `\n\nDrawMap Phone version ${PUBLISHED}`); };
 
 // Choosing a tool (ID, or a tool in the Tools list) ends the other tools; its own tap
-// (handled first) turned it on or off.  Zoom, pan, Prev, Next, Show my location, Follow my location, Launch Google Map,
-// Manage Bookmarks (it only moves the map), Save screen as PDF and the help do not.
+// (handled first) turned it on or off.  Zoom, pan, Prev, Next, Show my GPS location, Follow my GPS location, Launch Google Map,
+// Manage Bookmarks (it only moves the map), Settings, Save screen as PDF, Share this View and the help do not.
 $('toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || b === ui.tools) return;
-  const notTools = [ui.google, ui.bookmarks, ui.savePdf, $('btnLocateMenu'), $('btnFollow'), $('btnHelp')];
-  if (b === ui.id || (b.closest('#toolsMenu') && !notTools.includes(b) && !b.classList.contains('subHead') && !b.closest('#mapTipItems'))) endOtherTools(b);
+  const notTools = [ui.share, ui.google, ui.bookmarks, ui.savePdf, $('btnLocateMenu'), $('btnFollow'), $('btnHelp')];
+  if (b.closest('#toolsMenu') && !notTools.includes(b) && !b.classList.contains('subHead') && !b.closest('#settingsMenu')) endOtherTools(b);
 });
 
 /** End every tool except keep's (the toolbar button or Tools item just chosen). */
@@ -2894,7 +3004,8 @@ function endOtherTools(keep) {
   if (idMode && keep !== ui.id) setIdMode(false);
   if (measureMode && keep !== (measureArea ? ui.area : ui.measure)) setMeasureMode(false);
   if (routeMode && keep !== (routeMulti ? ui.multiStop : ui.route)) setRouteMode(false);
-  if (driveMode && keep !== (driveBeyond ? ui.rings : ui.driveTime)) setDriveMode(false);
+  if (zoomWindowMode && keep !== ui.zoomWindow) setZoomWindowMode(false);
+  if (dragMode && keep !== ui.drag) setDragMode(false);
   if (copyMode && keep !== ui.copyLatLon) setCopyMode(false);
   if (streetViewMode && keep !== ui.streetView) setStreetViewMode(false);
   if (elevMode && keep !== ui.elevation) setElevMode(false);
@@ -2915,6 +3026,8 @@ function saveLastView() {
   clearTimeout(lastViewTimer);
   const v = visibleArea();
   if (!v || !lastViewKey) return;
+  if (linkAt === `${zoomFactor},${centerLon},${centerLat}`) return;      // Still the view of a link: your own last view is kept.
+  linkAt = '';
   const text = JSON.stringify(v);
   if (text === lastViewSaved) return;
   try {
@@ -2971,12 +3084,13 @@ function readLayerSettings() {
 function loadLayerVisibility() {
   const saved = readLayerSettings();
   layerVisible = cfg.layers.map((lc) => saved[layerKey(lc)] !== false);
+  linkLayers = new Set();
 }
 
 /** Save this configuration's layers; settings of Shape files not in it are kept. */
 function saveLayerVisibility() {
   const saved = readLayerSettings();
-  cfg.layers.forEach((lc, k) => { saved[layerKey(lc)] = layerVisible[k]; });
+  cfg.layers.forEach((lc, k) => { if (!linkLayers.has(k)) saved[layerKey(lc)] = layerVisible[k]; });      // Not those a link turned off or on.
   try {
     localStorage.setItem(layersKey, JSON.stringify(saved));
   } catch (err) {
@@ -3012,6 +3126,7 @@ function legendRowAt(p) {
 function toggleLayer(k) {
   if (k < 0 || k >= layerVisible.length) return;
   layerVisible[k] = !layerVisible[k];
+  linkLayers.delete(k);
   if (!layerVisible[k] && highlight && highlight.layerIndex === k) highlight = null;
   saveLayerVisibility();
   hideMapTip();
@@ -3160,7 +3275,7 @@ function drawCheckBox(x, y, size, checked) {
 // still zooms in.  Only the record tapped is read from the .DBF (see mapTip in worker.js).  As
 // DrawMapWeb, where the mouse resting on a feature shows it.
 // Each MAPTIP layer's MapTips are switched on or off with the speech bubble in its legend row or
-// with Tools > MapTips (one entry per layer, All On, All Off); the switches are kept in this
+// with Settings > Map Tips (one entry per layer, All On, All Off); the switches are kept in this
 // browser for each data folder, like the layers' own on/off.  Every MAPTIP layer starts on.
 const MAPTIP_FONT_SCALE = 0.72;   // The MapTip text is smaller than the rest, with little room above and below: a box about 2/3 as high (as in Windows).
 const MAPTIP_FEET = 10;
@@ -3201,7 +3316,7 @@ function saveMapTipSwitches() {
   }
 }
 
-/** After loading: the switches, and Tools > MapTips (left out when no layer has MAPTIP). */
+/** After loading: the switches, and Settings > Map Tips (left out when no layer has MAPTIP). */
 function setupMapTips() {
   hideMapTip();
   mapTipError = false;
@@ -3213,7 +3328,7 @@ function setupMapTips() {
   $('mapTipWrap').hidden = tipLayers.length === 0;
   const item = (text, title, onclick) => {
     const b = Object.assign(document.createElement('button'), { className: 'menuItem', type: 'button', textContent: text, title });
-    b.onclick = () => { closeToolsMenu(); onclick(); };
+    b.onclick = onclick;                 // The list stays open for the next one.
     items.append(b);
     return b;
   };
@@ -3684,11 +3799,12 @@ function newMarkup() {
 }
 
 function setMarkupMode(on) {
+  if (on && zoomWindowMode) setZoomWindowMode(false);
+  if (on && dragMode) setDragMode(false);
   if (on && idMode) setIdMode(false);
   if (on && measureMode) setMeasureMode(false);
   if (on && routeMode) setRouteMode(false);
   if (on && copyMode) setCopyMode(false);
-  if (on && driveMode) setDriveMode(false);
   markupMode = on;
   if (!on) markupDraft = null;
   // The panel would cover the map on a phone: hidden while drawing, back afterwards.
@@ -3816,7 +3932,7 @@ function midwayAlong(pts) {
 }
 
 
-// ---- Show my location: the round button at the lower right ----
+// ---- Show my GPS location: the round button at the lower right ----
 // Asks the phone for its position (the browser asks the user's permission the first time), then
 // centers the map there with a blue dot and a pale circle for the accuracy.  If the map is zoomed
 // far out it zooms in to street level.  Another tap updates the position.
@@ -3827,7 +3943,7 @@ function showMyLocation() {
   if (!data || locating) return;
   if (following) { resumeFollow(); return; }
   if (!navigator.geolocation || !window.isSecureContext) {
-    showMessage('Show my location', 'This browser cannot give your location to this page.');
+    showMessage('Show my GPS location', 'This browser cannot give your location to this page.');
     return;
   }
   locating = true;
@@ -3836,14 +3952,14 @@ function showMyLocation() {
   navigator.geolocation.getCurrentPosition((pos) => {
     locating = false;
     showFollowState();
-    if (following) return;                                 // Follow my location was turned on meanwhile.
+    if (following) return;                                 // Follow my GPS location was turned on meanwhile.
     const lat = pos.coords.latitude, lon = pos.coords.longitude, accuracy = pos.coords.accuracy || 0;
     const box = data.searchBox;
     if (!(lon >= box.minX && lon <= box.maxX && lat >= box.minY && lat <= box.maxY)) {
       myLocation = null;
       invalidate();
       setStatus(`Your location (Lat ${lat.toFixed(6)}  Lon ${lon.toFixed(6)}) is outside this map.`);
-      showMessage('Show my location', 'You are outside the area of this map, so the map was not moved.');
+      showMessage('Show my GPS location', 'You are outside the area of this map, so the map was not moved.');
       return;
     }
     myLocation = { lat, lon, accuracy };
@@ -3858,7 +3974,7 @@ function showMyLocation() {
     showFollowState();
     if (following) return;
     setStatus('Your location was not found.');
-    showMessage('Show my location', locationErrorText(err));
+    showMessage('Show my GPS location', locationErrorText(err));
   }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
 }
 
@@ -3894,7 +4010,7 @@ function drawMyLocation() {
 $('btnLocate').onclick = showMyLocation;
 $('btnLocateMenu').onclick = () => { closeToolsMenu(); showMyLocation(); };
 
-// ---- Follow my location: keeps the map centered on the phone as it moves ----
+// ---- Follow my GPS location: keeps the map centered on the phone as it moves ----
 // The browser reports each new position (watchPosition): the blue dot moves at once, and every
 // FOLLOW_MS the map is centered on it at the scale on the screen.  Anything that moves the map
 // elsewhere (a drag, Find, a bookmark...) pauses it, so the map does not jump back; the round button
@@ -3909,9 +4025,9 @@ let wakeLock = null;                  // Keeps the screen on while following (if
 
 function toggleFollow() {
   if (!data) return;
-  if (following) { stopFollow(); setStatus('Follow my location is off.'); return; }
+  if (following) { stopFollow(); setStatus('Follow my GPS location is off.'); return; }
   if (!navigator.geolocation || !window.isSecureContext) {
-    showMessage('Follow my location', 'This browser cannot give your location to this page.');
+    showMessage('Follow my GPS location', 'This browser cannot give your location to this page.');
     return;
   }
   following = true;
@@ -3942,7 +4058,7 @@ function showFollowState() {
   b.classList.toggle('follow', following && !followPaused);
   b.classList.toggle('followPaused', following && followPaused);
   b.classList.toggle('busy', locating || (following && !followFix));
-  b.title = following && followPaused ? 'Follow my location again' : 'Show my location';
+  b.title = following && followPaused ? 'Follow my GPS location again' : 'Show my GPS location';
   b.setAttribute('aria-label', b.title);
 }
 
@@ -3951,12 +4067,12 @@ function watchLocation() {
   followWatch = navigator.geolocation.watchPosition(followPosition, (err) => {
     if (!following) return;
     if (err.code !== 1) {                                  // No position for now: the phone keeps trying.
-      setStatus('Follow my location: waiting for the phone to find your location…');
+      setStatus('Follow my GPS location: waiting for the phone to find your location…');
       return;
     }
     stopFollow();
     setStatus('Your location was not found.');
-    showMessage('Follow my location', locationErrorText(err));
+    showMessage('Follow my GPS location', locationErrorText(err));
   }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 2000 });
 }
 
@@ -3969,7 +4085,7 @@ function followPosition(pos) {
     invalidate();
     if (first) {
       stopFollow();
-      showMessage('Follow my location', 'You are outside the area of this map, so the map was not moved.');
+      showMessage('Follow my GPS location', 'You are outside the area of this map, so the map was not moved.');
     }
     setStatus('Your location is outside this map.');
     return;
@@ -4014,7 +4130,7 @@ function followZoomed() {
   if (following && !followPaused && followCenter) followCenter = { lon: centerLon, lat: centerLat };
 }
 
-/** The round button (or Show my location) while following: center now, and go on following. */
+/** The round button (or Show my GPS location) while following: center now, and go on following. */
 function resumeFollow() {
   followPaused = false;
   followCenter = null;
@@ -4042,6 +4158,98 @@ document.addEventListener('visibilitychange', () => {
   keepScreenOn();
 });
 $('btnFollow').onclick = () => { closeToolsMenu(); toggleFollow(); };
+
+// ---- Tools > Share this View (as DrawMapWeb) ----
+// Tools > Share this View...: a web link that opens this map at the place, scale, turn and layers now
+// on the screen (MainForm.Share.vb makes the same link in DrawMapPC).
+//   ?data=maine&at=43.492600,-70.453400&scale=500&turn=30&on=Maine_Crashes&off=Parcels&dot=1
+//   at: the center (Lat, Lon).  scale: feet to one inch of screen.  turn: Rotate's degrees.  on, off: the
+//   layers that differ from the settings file's own on and off, by Shape file name.  dot: mark the center.
+// Opening a link changes nothing kept in the browser: its layers are saved only when they are clicked, and
+// the last view only once the map is moved.
+
+/** Layer k's name in a link: its Shape file name without .shp (and ~n when another layer draws the same file). */
+function shareName(k) {
+  return layerKey(cfg.layers[k]).replace(/\.shp/, '').replace(/ \(layer(\d+)\)$/, '~$1');
+}
+
+/** The view in this page's address, or null when it has none. */
+function readShareLink() {
+  const q = new URLSearchParams(location.search), at = (q.get('at') || '').split(',').map((s) => (s.trim() ? Number(s) : NaN));
+  if (at.length !== 2 || !at.every(Number.isFinite) || Math.abs(at[0]) > 90 || Math.abs(at[1]) > 180) return null;
+  const list = (key) => new Set((q.get(key) || '').toLowerCase().split(',').filter(Boolean));
+  return { lat: at[0], lon: at[1], scale: Number(q.get('scale')), turn: Number(q.get('turn')) || 0, on: list('on'), off: list('off'), dot: q.get('dot') === '1' };
+}
+
+/** The layers of a link: the settings file's own on and off, with the link's changes; not saved (linkLayers). */
+function showShareLayers(v) {
+  layerVisible = cfg.layers.map((lc, k) => (v.on.has(shareName(k)) ? true : v.off.has(shareName(k)) ? false : true));
+  linkLayers = new Set(cfg.layers.keys());
+}
+
+/** Show the place of a link; false when it is not on this map. */
+function showShareView(v) {
+  const f = data.searchBox;
+  if (v.lon < f.minX || v.lon > f.maxX || v.lat < f.minY || v.lat > f.maxY) {
+    showMessage('Share this View', 'The place in this link is not on this map.');
+    return false;
+  }
+  fitCanvas();
+  setRotation(v.turn);
+  centerLon = v.lon;
+  centerLat = v.lat;
+  computeTransform(W, H);
+  setZoom(v.scale > 0 ? zoomFactor * currentFeetPerInch() / v.scale : zoomFactor);
+  if (v.dot) goTo = { lat: v.lat, lon: v.lon };
+  linkAt = `${zoomFactor},${centerLon},${centerLat}`;
+  return true;
+}
+
+/** The link to the view now on the screen.  Of a folder on this computer it tells nothing about the layers: it opens the published map. */
+function shareLink(dot) {
+  let q = `?data=${encodeURIComponent(openedSample || 'maine')}&at=${centerLat.toFixed(6)},${centerLon.toFixed(6)}&scale=${Number(currentFeetPerInch().toPrecision(5))}`;
+  if (rotation) q += `&turn=${Math.round(rotation * 10) / 10}`;
+  if (openedSample) {
+    const off = cfg.layers.map((lc, k) => k).filter((k) => !isLayerVisible(k)).map((k) => encodeURIComponent(shareName(k))).join(',');
+    if (off) q += `&off=${off}`;
+  }
+  return location.origin + location.pathname + q + (dot ? '&dot=1' : '');
+}
+
+function openShare() {
+  closeToolsMenu();
+  if (!data || mapScale <= 0) return;
+  $('shNote').textContent = openedSample ? '' :
+    'Your map is open from a folder on your computer. The link opens the published map at this place, with its own layers.';
+  $('shNote').hidden = !$('shNote').textContent;
+  $('shareDlg').showModal();
+  shareChanged();
+  $('shCopy').focus();
+}
+
+/** The check box: the link in the box, and the dot at the center of the map while the window is open. */
+function shareChanged() {
+  shareDot = $('shDot').checked;
+  $('shLink').value = shareLink(shareDot);
+  invalidate();
+}
+
+function copyShareLink() {
+  const text = $('shLink').value;
+  $('shareDlg').close();
+  const done = () => showTimedNote('The link was copied to the clipboard.\nPaste it into an email or a text message.', 3000, 'Share this View');
+  const oldWay = () => (copyTextOldWay(text) ? done() : showMessage('Share this View', 'The browser did not copy the link.  Copy it from here:\n\n' + text));
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, oldWay);
+  else oldWay();
+}
+
+ui.share.onclick = openShare;
+$('shDot').onchange = shareChanged;
+$('shLink').onfocus = () => $('shLink').select();
+$('shCopy').onclick = copyShareLink;
+$('shCancel').onclick = () => $('shareDlg').close();
+$('shareDlg').querySelector('form').addEventListener('submit', (e) => e.preventDefault());
+$('shareDlg').addEventListener('close', () => { shareDot = false; invalidate(); canvas.focus(); });
 
 // ---- Tools: the drop-down list of ID, Find (with Route), Show, Measure, Bookmarks, Markups and the help ----
 function openToolsMenu() {
@@ -4143,7 +4351,7 @@ ui.google.onclick = () => {
  * tap opens it.
  */
 const STREET_VIEW_MM = 4;
-const STREET_VIEW_PROMPT = 'Street View: tap a street on the map to open Google Street View there.  Choose Show > Street View again to stop.';
+const STREET_VIEW_PROMPT = 'Street View: tap a street on the map to open Google Street View there.  Choose Show > Google > Street View again to stop.';
 function streetViewUrl(lat, lon) {
   return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lon.toFixed(6)}`;
 }
@@ -4258,11 +4466,11 @@ async function elevationTap(p) {
 }
 ui.elevation.onclick = () => { closeToolsMenu(); if (data) setElevMode(!elevMode); };
 
-// ---- Show > What's Here (as DrawMap Web and DrawMapPC): each tap lists what is at the spot ----
+// ---- Show > What's Where (as DrawMap Web and DrawMapPC): each tap lists what is at the spot ----
 // The polygon of every polygon layer the spot is in, the nearest line of the line layers with MAPTIP or
 // WHATS_HERE, and the elevation, also from layers that are turned off: worker.js, whatsHere.  The list is in
 // a panel along the bottom of the map, or along the top after a tap in the lower half, so the spot stays in sight.
-const WHATS_PROMPT = "What's Here: tap a spot on the map to list what is there.  Cancel ends What's Here.";
+const WHATS_PROMPT = "What's Where: tap a spot on the map to list what is there.  Cancel ends What's Where.";
 let whatsBusy = false;
 function setWhatsMode(on) {
   if (on) endOtherTools(ui.whatsHere);   // First: ending a tool clears the prompt.
@@ -4270,7 +4478,7 @@ function setWhatsMode(on) {
   ui.whatsHere.setAttribute('aria-pressed', String(on));
   if (on) showPrompt(WHATS_PROMPT, () => setWhatsMode(false));
   else {
-    if (ui.prompt.textContent.startsWith("What's Here:")) showPrompt('');   // Not the next tool's prompt.
+    if (ui.prompt.textContent.startsWith("What's Where:")) showPrompt('');   // Not the next tool's prompt.
     $('whatsPanel').hidden = true;
   }
   setCursor();
@@ -4297,7 +4505,7 @@ async function whatsHereTap(p) {
   try {
     rows = await whatsHereRows(ll.lat, ll.lon);
   } catch (err) {
-    showMessage("What's Here", err.message);
+    showMessage("What's Where", err.message);
     return;
   } finally {
     whatsBusy = false;
@@ -4315,7 +4523,7 @@ async function whatsHereTap(p) {
   panel.classList.toggle('atTop', toScreen(ll.lon, ll.lat).y > H / 2);
   panel.hidden = false;
   list.scrollTop = 0;
-  setStatus(`What's Here:  ${rows[0][1]}`);
+  setStatus(`What's Where:  ${rows[0][1]}`);
 }
 $('whatsCancel').onclick = () => setWhatsMode(false);
 ui.whatsHere.onclick = () => { closeToolsMenu(); if (data) setWhatsMode(!whatsMode); };
@@ -4356,7 +4564,7 @@ async function openSample(name) {
     showMessage('DrawMap', `The sample data "${name}" cannot be opened: ${err.message}`);
     return;
   }
-  await openFolder(folder);
+  await openFolder(folder, name);
 }
 $('btnSample').onclick = () => openSample('maine');
 
@@ -4653,12 +4861,13 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=79');
+    const m = await import('./testhooks.js?v=80');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
   // ?data=<name> opens a sample data set published with the page (e.g. ?data=maine).
   if (params.get('data')) {
+    linkView = readShareLink();
     await openSample(params.get('data'));
     return;
   }
@@ -4722,7 +4931,13 @@ function showVersionNotice(date) {
   reload.type = 'button';
   reload.textContent = 'Reload';
   reload.title = 'Load the new version now (the map view is kept)';
-  reload.onclick = () => { saveLastView(); location.reload(); };
+  reload.onclick = () => {
+    linkAt = '';                       // Opened with a link: come back to the view now on the screen, not the link's.
+    saveLastView();
+    const q = new URLSearchParams(location.search);
+    if (!q.has('at')) { location.reload(); return; }
+    location.replace(`${location.pathname}?data=${encodeURIComponent(q.get('data') || '')}`);
+  };
   const later = document.createElement('button');
   later.type = 'button';
   later.textContent = 'Later';

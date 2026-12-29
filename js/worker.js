@@ -6,13 +6,13 @@
 //   record   one DBF record (ID button)
 //   profile  where a drawn line crosses the contours (Distance, the Profile button)
 //   pointHeight  the height at a spot, from the contours around it (Show > Elevation)
-//   whatsHere  what every layer has at a spot (Show > What's Here)
+//   whatsHere  what every layer has at a spot (Show > What's Where)
 // Coordinates follow the desktop DrawMap: X = Lon, Y = Lat; Shape files in UTM are converted
 // with the zone from the .PRJ file (zone 19 if none); a pair is UTM when Y > 90 and |X| > 180.
 
-import { numberOf, normalizeValue, applyFormat } from './config.js?v=79';
-import { featureAreaSqMeters, featureAreaText } from './areatools.js?v=79';
-import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=79';
+import { numberOf, normalizeValue, applyFormat } from './config.js?v=80';
+import { featureAreaSqMeters, featureAreaText } from './areatools.js?v=80';
+import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=80';
 
 const WHOLE_WORLD = { minX: -180, minY: -90, maxX: 180, maxY: 90 };
 const CHUNK = 8 * 1024 * 1024;          // Bytes read from a Shape file at a time.
@@ -27,6 +27,7 @@ self.onmessage = async (e) => {
     if (m.type !== 'load' && waiting.has(m.layerIndex)) await waiting.get(m.layerIndex);      // Its layer is still being read.
     if (m.type === 'load') await load(m);
     else if (m.type === 'render') render(m);
+    else if (m.type === 'overview') overview(m);
     else if (m.type === 'nearest') nearest(m);
     else if (m.type === 'record') await record(m);
     else if (m.type === 'mapTip') await mapTip(m);
@@ -658,6 +659,64 @@ function render(m) {
   const canvas = drawMap(m.view, m.symbols, m.background);
   const bitmap = canvas.transferToImageBitmap();
   self.postMessage({ type: 'rendered', id: m.id, bitmap, ms: performance.now() - t0 }, [bitmap]);
+}
+
+// The overview map's picture, as in DrawMapPC: one layer, the polygon layer with the largest total area (the Maine towns), or
+// without polygons the line layer that reaches farthest.  Answers with no picture when it would be the one the page already has (m.have).
+function overview(m) {
+  const k = overviewLayer(), v = m.view;
+  if (k === m.have) { self.postMessage({ type: 'overview', id: m.id, layerIndex: k, bitmap: null }); return; }
+  const canvas = new OffscreenCanvas(v.width, v.height);
+  const ctx = canvas.getContext('2d', { alpha: false });
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, v.width, v.height);
+  if (k >= 0) {
+    const L = layers[k], land = [228, 232, 214], gray = [128, 128, 128];
+    drawLines(ctx, L, v, L.isPolygon ? 2.5 : 1, gray);
+    if (L.isPolygon) {                  // The fill covers the edges between the polygons: only the outer edge stays gray.
+      fillPolygons(ctx, L, v, land, 1);
+      drawLines(ctx, L, v, 1, land);
+    }
+  }
+  const bitmap = canvas.transferToImageBitmap();
+  self.postMessage({ type: 'overview', id: m.id, layerIndex: k, bitmap }, [bitmap]);
+}
+
+function overviewLayer() {
+  for (const polygons of [true, false]) {
+    let best = -1, bestSize = 0;
+    layers.forEach((L, k) => {
+      if (!L.isLine || !!L.isPolygon !== polygons || !L.featRec.length) return;
+      if (L.overviewSize === undefined) L.overviewSize = polygons ? polygonArea(L) : boxArea(L);
+      if (best < 0 || L.overviewSize > bestSize) { best = k; bestSize = L.overviewSize; }
+    });
+    if (best >= 0) return best;
+  }
+  return -1;
+}
+
+/** The total area of a polygon layer in square degrees (holes run the other way, so they are taken off). */
+function polygonArea(L) {
+  const c = L.coords, ps = L.partStart, fp = L.featPart;
+  let sum = 0;
+  for (let f = 0; f < L.featRec.length; f++) {
+    let a = 0;
+    for (let p = fp[f]; p < fp[f + 1]; p++) {
+      const s = 2 * ps[p], e = 2 * ps[p + 1], x0 = c[s], y0 = c[s + 1];
+      for (let i = s + 2; i < e; i += 2) a += (c[i - 2] - x0) * (c[i + 1] - y0) - (c[i] - x0) * (c[i - 1] - y0);
+    }
+    sum += Math.abs(a) / 2;
+  }
+  return sum;
+}
+
+function boxArea(L) {
+  const b = L.featBox;
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  for (let i = 0; i < b.length; i += 4) {
+    x1 = Math.min(x1, b[i]); y1 = Math.min(y1, b[i + 1]); x2 = Math.max(x2, b[i + 2]); y2 = Math.max(y2, b[i + 3]);
+  }
+  return (x2 - x1) * (y2 - y1);
 }
 
 /** Layer indexes in drawing order, bottom first: by symbols[k].rank, else the highest number first. */
@@ -2099,7 +2158,7 @@ function heightAt(m) {
 }
 
 // ======================================================================================
-// whatsHere (Tools > Show > What's Here, as DrawMapPC's MainForm.WhatsHere.vb): what is at (m.lat, m.lon).
+// whatsHere (Tools > Show > What's Where, as DrawMapPC's MainForm.WhatsHere.vb): what is at (m.lat, m.lon).
 // m.layers has {label, fields, tip, contour} per layer.  Polygon layers: the polygons the spot is in; line
 // layers with MAPTIP or WHATS_HERE (not contours): the nearest line with a text within WHATS_REACH_FT.  Point
 // layers are left out.  Replies {height, found: [{label, text, feet}], none: [labels of polygon layers with nothing]}.
