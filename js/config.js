@@ -78,7 +78,7 @@
 //                          replaced by its value, e.g. {RD1} & {RD2} gives "MAIN ST & ELM ST"; it takes
 //                          the place of _FIELD_NAMES and _COMMA.  No MapTip if every field is empty.
 //                          default) a space.  The MAPTIP_ settings need LAYERn_MAPTIP.
-//   LAYERn_WHATS_HERE      What Show > What's Where lists for this layer: DBF fields, each with a word before it
+//   LAYERn_WHATS_HERE      What Show > What's Here lists for this layer: DBF fields, each with a word before it
 //                          if you like, e.g. LinkID:Map-Block-Lot, CALC_ACRES (the area from the shape).
 //                          Default: the layer's MapTip, else a name field.  Polygon and line layers.  As DrawMapPC.
 //   LAYERn_WHATS_HERE_LABEL  The word that starts its line, e.g. Parcel (default: the Shape file's name).

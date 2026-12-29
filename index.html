@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#f5f5f5">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="published" content="20261229:13.1">
+  <meta name="published" content="20261229:13.2">
   <title>DrawMap Phone</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffffcc'/%3E%3Cpath d='M1 12 L6 6 L10 9 L15 3' stroke='gray' stroke-width='1.5' fill='none'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='red'/%3E%3Ccircle cx='10' cy='9' r='1.6' fill='red'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/app.css?v=81">
+  <link rel="stylesheet" href="css/app.css?v=82">
 </head>
 <body>
   <div id="toolbar" role="toolbar" aria-label="Map tools">
@@ -29,7 +29,10 @@
           <button class="menuItem subHead" type="button" aria-expanded="false">Settings&hellip;</button>
           <div class="subMenu" id="settingsMenu" role="menu">
             <button id="btnOverview" class="menuItem toggle boxItem" role="menuitemcheckbox" aria-pressed="true" disabled>Locator Map</button>
-            <button id="btnLegendItem" class="menuItem toggle boxItem" role="menuitemcheckbox" aria-pressed="true" disabled>Legend</button>
+            <div class="subWrap">
+              <button id="btnLegendItem" class="menuItem toggle boxItem subHead" type="button" aria-pressed="true" aria-expanded="false" title="Check box: show or hide the legend.  Name: choose which layers are in the legend and on the map" disabled>Legend</button>
+              <div class="subMenu" role="menu"><div id="legendItems"><!-- One check box per layer, All On, All Off (app.js). --></div></div>
+            </div>
             <button id="btnScaleBar" class="menuItem toggle boxItem" role="menuitemcheckbox" aria-pressed="true" disabled>Scale Bar</button>
             <button id="btnMapScale" class="menuItem toggle boxItem" role="menuitemcheckbox" aria-pressed="true" disabled>Map Scale</button>
             <button id="btnNorthArrow" class="menuItem toggle boxItem" role="menuitemcheckbox" aria-pressed="true" disabled>North Arrow</button>
@@ -59,7 +62,7 @@
         <div class="subWrap">
           <button class="menuItem subHead" type="button" aria-expanded="false">Show</button>
           <div class="subMenu" role="menu">
-            <button id="btnWhatsHere" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>What's Where</button>
+            <button id="btnWhatsHere" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>What's Here</button>
             <button id="btnCopyLatLon" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Coordinates&hellip;</button>
             <button id="btnElevation" class="menuItem toggle" role="menuitemcheckbox" aria-pressed="false" disabled>Elevation</button>
             <div class="subWrap">
@@ -127,9 +130,9 @@
       <canvas id="profileCanvas"></canvas>
       <div class="mkButtons"><button type="button" id="profileSave">Save CSV&hellip;</button><button type="button" id="profileCancel">Cancel</button></div>
     </div>
-    <!-- Show, What's Where: what is at the spot tapped. -->
-    <div id="whatsPanel" role="region" aria-label="What's Where" hidden>
-      <div class="mkHead">What's Where</div>
+    <!-- Show, What's Here: what is at the spot tapped. -->
+    <div id="whatsPanel" role="region" aria-label="What's Here" hidden>
+      <div class="mkHead">What's Here</div>
       <div id="whatsList" aria-live="polite"></div>
       <div class="mkButtons"><span>Tap another spot, or</span><button type="button" id="whatsCancel">Cancel</button></div>
     </div>
@@ -267,6 +270,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=81"></script>
+  <script type="module" src="js/app.js?v=82"></script>
 </body>
 </html>

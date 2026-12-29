@@ -6,13 +6,13 @@
 //   record   one DBF record (ID button)
 //   profile  where a drawn line crosses the contours (Distance, the Profile button)
 //   pointHeight  the height at a spot, from the contours around it (Show > Elevation)
-//   whatsHere  what every layer has at a spot (Show > What's Where)
+//   whatsHere  what every layer has at a spot (Show > What's Here)
 // Coordinates follow the desktop DrawMap: X = Lon, Y = Lat; Shape files in UTM are converted
 // with the zone from the .PRJ file (zone 19 if none); a pair is UTM when Y > 90 and |X| > 180.
 
-import { numberOf, normalizeValue, applyFormat } from './config.js?v=81';
-import { featureAreaSqMeters, featureAreaText } from './areatools.js?v=81';
-import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=81';
+import { numberOf, normalizeValue, applyFormat } from './config.js?v=82';
+import { featureAreaSqMeters, featureAreaText } from './areatools.js?v=82';
+import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=82';
 
 const WHOLE_WORLD = { minX: -180, minY: -90, maxX: 180, maxY: 90 };
 const CHUNK = 8 * 1024 * 1024;          // Bytes read from a Shape file at a time.
@@ -2158,7 +2158,7 @@ function heightAt(m) {
 }
 
 // ======================================================================================
-// whatsHere (Tools > Show > What's Where, as DrawMapPC's MainForm.WhatsHere.vb): what is at (m.lat, m.lon).
+// whatsHere (Tools > Show > What's Here, as DrawMapPC's MainForm.WhatsHere.vb): what is at (m.lat, m.lon).
 // m.layers has {label, fields, tip, contour} per layer.  Polygon layers: the polygons the spot is in; line
 // layers with MAPTIP or WHATS_HERE (not contours): the nearest line with a text within WHATS_REACH_FT.  Point
 // layers are left out.  Replies {height, found: [{label, text, feet}], none: [labels of polygon layers with nothing]}.

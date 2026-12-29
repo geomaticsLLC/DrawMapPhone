@@ -8,11 +8,11 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=81';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=81';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=81';
-import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=81';
-import { screenCanvas, pagePdf } from './savepdf.js?v=81';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=82';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=82';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=82';
+import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=82';
+import { screenCanvas, pagePdf } from './savepdf.js?v=82';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -40,6 +40,7 @@ const HELP_TEXT =
   '<P and >N: go back to the last map view, and forward again.\n' +
   'Tools opens a list.  Settings, Find, Show and Measure (and Map Tips, Route and Google inside them) open their own entries below them:\n' +
   '  Settings: a check box each for the Locator Map, Legend, Scale Bar, Map Scale and North Arrow (with the Rotate button): checked, it is on the map.  The list stays open, and the phone remembers the choices.\n' +
+  '  Settings > Legend: tap its name (not its check box) to open a list with a check box for every layer, All On and All Off.  An unchecked layer is out of the legend and off the map; checked again, it is back at its place and turned on.\n' +
   '  The Locator Map is a small map of the whole area; the red box is the part on the screen.  Tap in it, or drag the box, to move the map.  Its gray bar moves it (a double-tap puts it back), and the arrow folds it away.\n' +
   '  Settings > Map Tips (only when a layer has them): with no tool on, tap a road, a trail or a point, and a small box shows a few of its fields, for example the street name.  ' +
   'It goes at the next touch.  Map Tips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
@@ -54,7 +55,7 @@ const HELP_TEXT =
   '  Find > Route > Multi-Stop: tap the start, then each stop; each stop adds a leg, listed after a line with the running total.  Done finishes the route.\n' +
   '  For both, Export to Google (under the list) opens the route as Google Maps driving directions; End stops the tool; ✕ removes the route.  ' +
   'The road network is downloaded the first time a Route tool is chosen.\n' +
-  '  Show > What\'s Where: then tap a spot on the map; the nearest street and trail, the town and the height there are listed, also from layers that are turned off.  ' +
+  '  Show > What\'s Here: then tap a spot on the map; the nearest street and trail, the town and the height there are listed, also from layers that are turned off.  ' +
   'Tap your blue location dot to see what is where you are.  It stays on for the next tap; Cancel in the list ends it.\n' +
   '  Show > Coordinates…: check Lat-Lon, UTM and State Plane (Maine), then tap a spot on the map; its coordinates show at the top of the map.  Every point tapped is copied, ready to paste.  It stays on for the next tap; Cancel in that box ends it.\n' +
   '  Show > Elevation (only with a contour layer): then tap a spot; its height, read from the contours around it, shows at the top of the map.  ' +
@@ -92,7 +93,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261229:13.1';
+const PUBLISHED = '20261229:13.2';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -114,7 +115,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=81', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=82', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -187,7 +188,7 @@ let copyMode = false;                 // Copy Lat Lon: the next tap on the map c
 let streetViewMode = false;           // Show > Street View: a tap on a street opens Google Street View there.
 let streetViewBusy = false;
 let elevMode = false;                 // Show > Elevation: a click on the map gives the height there.
-let whatsMode = false;                // Show > What's Where: a tap on the map lists what is there.
+let whatsMode = false;                // Show > What's Here: a tap on the map lists what is there.
 const COPY_PROMPT = 'Coordinates: tap a spot on the map to see and copy its coordinates.  Cancel ends Coordinates.';
 let coordKinds = { latLon: true, utm: true, statePlane: true };     // The coordinates last ticked.
 let copiedText = [];                  // Coordinates: the points tapped so far, as text.
@@ -382,6 +383,7 @@ async function loadLayers(c) {
   loadLayerVisibility();
   if (link) showShareLayers(link);
   setupLookup();
+  setupLegendList();                // Settings > Legend: the layers in the legend.
   setupMapTips();                   // MapTips: the switches and Settings > Map Tips.
   setupRouting(c);
   showFullExtent();
@@ -581,7 +583,7 @@ function currentView(margin, shift) {
     kx, ky: mapScale,
     ox: offsetX - box.minX * kx + margin + shift.x,
     oy: offsetY + box.maxY * mapScale + margin + shift.y,
-    width: W + 2 * margin, height: H + 2 * margin, dpr, vis: layerVisible.map((v) => (v ? 1 : 0)).join(''), labels: labelsVersion,
+    width: W + 2 * margin, height: H + 2 * margin, dpr, vis: layerVisible.map((_, k) => (isLayerVisible(k) ? 1 : 0)).join(''), labels: labelsVersion,
     rot: rotation,                       // Street labels are kept upright on the turned map.
   };
 }
@@ -1487,6 +1489,7 @@ function drawLegend(R) {
   ctx.textBaseline = 'middle';
   const textH = 15 * dpr * LEGEND_FONT_SCALE;
   const rows = legendOrder().flatMap((k) => {      // LAYER_ORDER_BOTTOM_TO_TOP, top layer first.
+    if (legendLeftOut.has(k)) return [];           // Unchecked in Settings > Legend.
     const lc = cfg.layers[k];
     const size = dotPixels(k);
     const row = {
@@ -1940,7 +1943,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=81', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=82', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -2461,6 +2464,11 @@ try {
 } catch { /* All shown. */ }
 for (const [name, b] of Object.entries(MAP_ITEM_BUTTONS)) b.setAttribute('aria-pressed', String(mapItems[name]));
 
+/** Whether a tap was on the check box of a Settings entry, not on its name (or made with the keyboard). */
+function onItemBox(e) {
+  return e.detail > 0 && e.clientX - e.target.closest('button').getBoundingClientRect().left < 30;
+}
+
 function showMapItem(name, on) {
   mapItems[name] = on;
   const b = MAP_ITEM_BUTTONS[name];
@@ -2480,7 +2488,7 @@ function showMapItem(name, on) {
   invalidate();
 }
 ui.zoomLabel.hidden = !mapItems.mapScale;
-for (const name of Object.keys(mapItems)) MAP_ITEM_BUTTONS[name].onclick = () => showMapItem(name, !mapItems[name]);
+for (const name of ['scaleBar', 'mapScale', 'northArrow']) MAP_ITEM_BUTTONS[name].onclick = () => showMapItem(name, !mapItems[name]);
 
 /** Put the overview where it belongs and draw it: at each paint of the map. */
 function placeOverview() {
@@ -3085,12 +3093,19 @@ function loadLayerVisibility() {
   const saved = readLayerSettings();
   layerVisible = cfg.layers.map((lc) => saved[layerKey(lc)] !== false);
   linkLayers = new Set();
+  linkLegend = new Set();
+  legendLeftOut = new Set(cfg.layers.map((_, k) => k).filter((k) => saved[inLegendKey(cfg.layers[k])] === false));
+}
+
+/** The name of a layer's Settings > Legend setting beside its on/off. */
+function inLegendKey(lc) {
+  return layerKey(lc) + ' in legend';
 }
 
 /** Save this configuration's layers; settings of Shape files not in it are kept. */
 function saveLayerVisibility() {
   const saved = readLayerSettings();
-  cfg.layers.forEach((lc, k) => { if (!linkLayers.has(k)) saved[layerKey(lc)] = layerVisible[k]; });      // Not those a link turned off or on.
+  cfg.layers.forEach((lc, k) => { if (!linkLayers.has(k)) saved[layerKey(lc)] = layerVisible[k]; if (!linkLegend.has(k)) saved[inLegendKey(lc)] = !legendLeftOut.has(k); });      // Not those a link turned off or on.
   try {
     localStorage.setItem(layersKey, JSON.stringify(saved));
   } catch (err) {
@@ -3099,7 +3114,7 @@ function saveLayerVisibility() {
 }
 
 function isLayerVisible(k) {
-  return k >= layerVisible.length || layerVisible[k];
+  return !legendLeftOut.has(k) && (k >= layerVisible.length || layerVisible[k]);       // legendLeftOut: Settings > Legend.
 }
 
 /** Ground feet shown by one inch of screen at the current scale (as feetPerInch in worker.js). */
@@ -3317,6 +3332,48 @@ function saveMapTipSwitches() {
 }
 
 /** After loading: the switches, and Settings > Map Tips (left out when no layer has MAPTIP). */
+// ---- Settings > Legend (as DrawMapWeb and DrawMapPC's MainForm.LegendList.vb) ----
+// The check box of the entry shows or hides the legend; a tap on its name opens a list with one check box per layer, All On and
+// All Off, which stays open while layers are checked and unchecked.  An unchecked layer is taken out of the legend and off the map
+// at once; checked again it is back at its place in the legend and turned on; All On leaves each layer's own check box in the
+// legend as it was.  The choice is kept in this browser beside the layers' on/off (saveLayerVisibility).
+let legendLeftOut = new Set();          // The layers taken out of the legend and off the map.
+let linkLegend = new Set();             // After a link: the layers whose place in the legend is the link's, not saved.
+
+function setupLegendList() {
+  const item = (text, title, onclick) => Object.assign(document.createElement('button'), { className: 'menuItem', type: 'button', textContent: text, title, onclick });
+  const every = () => cfg.layers.map((_, k) => k);
+  $('legendItems').replaceChildren(...every().map((k) => {
+    const b = item(layerTitle(k), `${layerTitle(k)} in the legend and on the map, or not`, () => setInLegend([k], legendLeftOut.has(k)));
+    b.classList.add('toggle', 'boxItem');
+    b.setAttribute('role', 'menuitemcheckbox');
+    b.dataset.layer = String(k);
+    return b;
+  }), Object.assign(document.createElement('hr'), { className: 'menuSep' }),
+    item('All On', 'Every layer in the legend', () => setInLegend(every(), true)),
+    item('All Off', 'No layer in the legend or on the map', () => setInLegend(every(), false)));
+  updateLegendItems();
+}
+
+function updateLegendItems() {
+  for (const b of $('legendItems').querySelectorAll('button[data-layer]')) b.setAttribute('aria-pressed', String(!legendLeftOut.has(+b.dataset.layer)));
+}
+
+/** Put these layers in the legend and on the map, or take them out of both. */
+function setInLegend(list, on) {
+  for (const k of list) {
+    if (on) legendLeftOut.delete(k); else legendLeftOut.add(k);
+    linkLegend.delete(k);
+    if (on && list.length === 1) { layerVisible[k] = true; linkLayers.delete(k); }      // One layer checked: also its own check box in the legend.
+    if (!on && highlight && highlight.layerIndex === k) highlight = null;
+  }
+  saveLayerVisibility();
+  updateLegendItems();
+  hideMapTip();
+  setStatus(`${list.length === 1 ? layerTitle(list[0]) : 'Every layer'} ${!on ? 'taken out of the legend and off the map' : list.length === 1 ? 'is in the legend and turned on' : 'is in the legend again'}.`);
+  invalidate();
+}
+
 function setupMapTips() {
   hideMapTip();
   mapTipError = false;
@@ -4185,6 +4242,9 @@ function readShareLink() {
 function showShareLayers(v) {
   layerVisible = cfg.layers.map((lc, k) => (v.on.has(shareName(k)) ? true : v.off.has(shareName(k)) ? false : true));
   linkLayers = new Set(cfg.layers.keys());
+  legendLeftOut = new Set();                                    // A link shows its own layers; the saved choice stays as it was until one is changed.
+  linkLegend = new Set(cfg.layers.keys());
+  updateLegendItems();
 }
 
 /** Show the place of a link; false when it is not on this map. */
@@ -4270,7 +4330,8 @@ ui.tools.onclick = () => {
 // only one is open at a time, besides the list it is inside.
 for (const w of ui.toolsMenu.querySelectorAll('.subWrap')) {
   const head = w.querySelector('.subHead');
-  head.onclick = () => {
+  head.onclick = (e) => {
+    if (head === ui.legendItem && onItemBox(e)) { showMapItem('legend', !mapItems.legend); return; }      // Its check box.
     const open = !w.classList.contains('open');
     for (const o of ui.toolsMenu.querySelectorAll('.subWrap.open')) {
       if (o.contains(w) && o !== w) continue;                    // A list it is inside stays open.
@@ -4466,11 +4527,11 @@ async function elevationTap(p) {
 }
 ui.elevation.onclick = () => { closeToolsMenu(); if (data) setElevMode(!elevMode); };
 
-// ---- Show > What's Where (as DrawMap Web and DrawMapPC): each tap lists what is at the spot ----
+// ---- Show > What's Here (as DrawMap Web and DrawMapPC): each tap lists what is at the spot ----
 // The polygon of every polygon layer the spot is in, the nearest line of the line layers with MAPTIP or
 // WHATS_HERE, and the elevation, also from layers that are turned off: worker.js, whatsHere.  The list is in
 // a panel along the bottom of the map, or along the top after a tap in the lower half, so the spot stays in sight.
-const WHATS_PROMPT = "What's Where: tap a spot on the map to list what is there.  Cancel ends What's Where.";
+const WHATS_PROMPT = "What's Here: tap a spot on the map to list what is there.  Cancel ends What's Here.";
 let whatsBusy = false;
 function setWhatsMode(on) {
   if (on) endOtherTools(ui.whatsHere);   // First: ending a tool clears the prompt.
@@ -4478,7 +4539,7 @@ function setWhatsMode(on) {
   ui.whatsHere.setAttribute('aria-pressed', String(on));
   if (on) showPrompt(WHATS_PROMPT, () => setWhatsMode(false));
   else {
-    if (ui.prompt.textContent.startsWith("What's Where:")) showPrompt('');   // Not the next tool's prompt.
+    if (ui.prompt.textContent.startsWith("What's Here:")) showPrompt('');   // Not the next tool's prompt.
     $('whatsPanel').hidden = true;
   }
   setCursor();
@@ -4505,7 +4566,7 @@ async function whatsHereTap(p) {
   try {
     rows = await whatsHereRows(ll.lat, ll.lon);
   } catch (err) {
-    showMessage("What's Where", err.message);
+    showMessage("What's Here", err.message);
     return;
   } finally {
     whatsBusy = false;
@@ -4523,7 +4584,7 @@ async function whatsHereTap(p) {
   panel.classList.toggle('atTop', toScreen(ll.lon, ll.lat).y > H / 2);
   panel.hidden = false;
   list.scrollTop = 0;
-  setStatus(`What's Where:  ${rows[0][1]}`);
+  setStatus(`What's Here:  ${rows[0][1]}`);
 }
 $('whatsCancel').onclick = () => setWhatsMode(false);
 ui.whatsHere.onclick = () => { closeToolsMenu(); if (data) setWhatsMode(!whatsMode); };
@@ -4861,7 +4922,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=81');
+    const m = await import('./testhooks.js?v=82');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
