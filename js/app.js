@@ -8,11 +8,11 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=86';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=86';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=86';
-import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=86';
-import { screenCanvas, pagePdf } from './savepdf.js?v=86';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=87';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=87';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=87';
+import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=87';
+import { screenCanvas, pagePdf } from './savepdf.js?v=87';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -76,9 +76,9 @@ const HELP_TEXT =
   'then tap the spot (a line: tap its points, then Done).  Tap a markup in the list to go to it at the scale it was made at; ' +
   'Delete removes the one picked.  Markups are kept in this browser on this phone.\n' +
   'Show my Location (in Tools, or the round button at the lower right): centers the map on where you are, with a blue dot; the pale circle shows how accurate it is.  ' +
-  'The browser asks once whether this page may use your location.  Tap it again to update.\n' +
+  'The browser asks once whether this page may use your location.  Tap the round button again to update; choose Show my Location in Tools again to remove the dot.\n' +
   'Follow my Location (in Tools): keeps the map centered on you as you move, at the scale on the screen.  Dragging the map (or going to another place) pauses it; ' +
-  'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop.  ' +
+  'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop; the blue dot goes too (unless Track my Location is on).  ' +
   'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
   'Track my Location (in Tools): draws an orange line where you go, with its length and time in a small box.  It does not move the map; turn Follow my Location on too for that.  ' +
   'Stop (or choosing it again) ends the recording and leaves the line on the map; Go On adds to it; Clear removes it.  ' +
@@ -97,7 +97,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261229:15.1';
+const PUBLISHED = '20261229:15.2';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -119,7 +119,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=86', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=87', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1949,7 +1949,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=86', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=87', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -4048,7 +4048,18 @@ function locationErrorText(err) {
       : 'The phone could not find your location: ' + err.message;
 }
 
+/** The blue dot is there because of Show my Location: Follow and Track, which have a dot of their own, are off. */
+const showsDotOnly = () => !!myLocation && !following && !tracking;
+
+/** Follow or Track was turned off: the dot goes too, unless the other one is still on. */
+function clearDotIfUnused() {
+  if (following || tracking) return;
+  myLocation = null;
+  invalidate();
+}
+
 function drawMyLocation() {
+  $('btnLocateMenu').setAttribute('aria-pressed', String(showsDotOnly()));
   if (!myLocation) return;
   const s = toScreen(myLocation.lon, myLocation.lat), x = s.x + dragOffset.x, y = s.y + dragOffset.y;
   const mpp = metersPerPixel(), r = 7 * dpr;
@@ -4071,7 +4082,13 @@ function drawMyLocation() {
   ctx.stroke();
 }
 $('btnLocate').onclick = showMyLocation;
-$('btnLocateMenu').onclick = () => { closeToolsMenu(); showMyLocation(); };
+$('btnLocateMenu').onclick = () => {
+  closeToolsMenu();
+  if (!showsDotOnly()) { showMyLocation(); return; }
+  myLocation = null;                                       // Chosen again: the dot goes.
+  invalidate();
+  setStatus('Show my Location is off.');
+};
 
 // ---- Follow my Location: keeps the map centered on the phone as it moves ----
 // The browser reports each new position (watchPosition): the blue dot moves at once, and every
@@ -4111,6 +4128,7 @@ function stopFollow() {
   navigator.geolocation.clearWatch(followWatch);
   clearInterval(followTimer);
   letScreenOff();
+  clearDotIfUnused();
   showFollowState();
 }
 
@@ -4275,6 +4293,7 @@ function stopTrack() {
   trackWatch = null;
   clearInterval(trackTimer);
   letScreenOff();
+  clearDotIfUnused();
   saveTrack();
   showTrack();
 }
@@ -5161,7 +5180,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=86');
+    const m = await import('./testhooks.js?v=87');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
