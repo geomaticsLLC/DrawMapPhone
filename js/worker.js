@@ -10,9 +10,9 @@
 // Coordinates follow the desktop DrawMap: X = Lon, Y = Lat; Shape files in UTM are converted
 // with the zone from the .PRJ file (zone 19 if none); a pair is UTM when Y > 90 and |X| > 180.
 
-import { numberOf, normalizeValue, applyFormat } from './config.js?v=82';
-import { featureAreaSqMeters, featureAreaText } from './areatools.js?v=82';
-import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=82';
+import { numberOf, normalizeValue, applyFormat } from './config.js?v=83';
+import { featureAreaSqMeters, featureAreaText } from './areatools.js?v=83';
+import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=83';
 
 const WHOLE_WORLD = { minX: -180, minY: -90, maxX: 180, maxY: 90 };
 const CHUNK = 8 * 1024 * 1024;          // Bytes read from a Shape file at a time.
@@ -1503,13 +1503,15 @@ async function readRecord(m) {
 // mapTip (LAYERn_MAPTIP): the feature nearest the mouse, within tolPx of its symbol or line, among
 // the layers in m.tips (MAPTIP layers that are shown and switched on), and its MapTip text: the
 // MAPTIP fields of its DBF record, read when the mouse first comes near it (one record, not the
-// whole .DBF) and kept.  Nearest feature wins; on a tie the lower layer number (as findNearest).
+// whole .DBF) and kept.  A point within reach wins, then the nearest feature; on a tie the lower layer number (as findNearest).
 const mapTipTexts = new Map();   // `${layerIndex}:${record}` -> text, or '' (nothing to show)
 const MAPTIP_CACHE_MAX = 20000;
 
 async function mapTip(m) {
   const hidden = layers.map((_, k) => !m.tips[k]);
-  const best = findNearest(m.view, m.x, m.y, m.halves, 0, hidden, m.tolPx, m.tolPx);      // Inside a polygon counts too; a line or point within reach wins.
+  // A finger is not exact, and a road runs through every intersection: a point within reach of the tap wins over a line or polygon.
+  const best = pointNearSpot(m.view, m.x, m.y, m.tolPx, hidden)
+    || findNearest(m.view, m.x, m.y, m.halves, 0, hidden, m.tolPx, m.tolPx);      // Inside a polygon counts too; a line or point within reach wins.
   if (!best || best.distance > m.tolPx) {
     self.postMessage({ type: 'mapTipResult', id: m.id, result: null });
     return;

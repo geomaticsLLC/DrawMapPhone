@@ -77,7 +77,7 @@ All the rules are in the [DrawMapWeb README](https://github.com/geomaticsLLC/Dra
   current scale. (Google's **Share** link does not hold the location, so copy the numbers.)
 
 The toolbar is one row of joined buttons, 32 pixels high: Full, Wind, Drag, +, −, <P, >N and **Tools**, which is blue while one of its tools is on.
-Tools lists, in groups separated by lines: Settings… ▸ and How to Use Program; ID, Find ▸, Show ▸ and Measure ▸; Bookmarks… and Markups…; Show my GPS location and Follow my GPS location; Save screen as PDF and Share this View….
+Tools lists, in groups separated by lines: How to Use Program and Settings… ▸; ID, Find ▸, Show ▸ and Measure ▸; Bookmarks… and Markups…; Show my GPS location and Follow my GPS location; Save screen as PDF and Share this View….
 
 - Settings… ▸ Locator Map, Legend ▸ (one entry per layer, All On, All Off), Scale Bar, Map Scale, North Arrow and Map Tips… ▸ (only when a layer has MapTips).
 - Find ▸ Lat-Lon…, Address…, Street…, Intersection… and Route ▸ (Start-Stop, Multi-Stop).
@@ -99,7 +99,7 @@ whose value is in its ranges, as in the DrawMapWeb web page.
 MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows when the mouse rests
 on it; the phone has no mouse, so a tap shows it. With no tool on, tap a road, a trail or a
 point of a layer with MapTips: a small box shows the fields, for example `MAIN ST`. Its text is small (72% of the other text), so the box covers little of the map; a long text goes on over more lines. A finger is not as
-exact as a mouse, so a tap reaches at least 4 mm on the screen (or 10 feet on the ground, if that is farther). It goes at
+exact as a mouse, so a tap reaches at least 4 mm on the screen (or 10 feet on the ground, if that is farther). A point within that reach, such as an intersection, comes before the road it is on. It goes at
 the next touch or when the map moves; a double-tap still zooms in. **Tools → Settings… → Map Tips…** (there only
 when a layer has `LAYERn_MAPTIP`) lists those layers with a check mark for each one that is on, and
 **All On** and **All Off**; the speech bubble after the check box in the legend does the same (gold: on,

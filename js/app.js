@@ -8,11 +8,11 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=82';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=82';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=82';
-import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=82';
-import { screenCanvas, pagePdf } from './savepdf.js?v=82';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=83';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=83';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing, coordinateLines } from './geo.js?v=83';
+import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=83';
+import { screenCanvas, pagePdf } from './savepdf.js?v=83';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -39,13 +39,13 @@ const HELP_TEXT =
   'Drag: ends the other tools, and one finger moves the map also where it goes down on the legend.  Drag again stops it.\n' +
   '<P and >N: go back to the last map view, and forward again.\n' +
   'Tools opens a list.  Settings, Find, Show and Measure (and Map Tips, Route and Google inside them) open their own entries below them:\n' +
+  '  How to Use Program: this help.\n' +
   '  Settings: a check box each for the Locator Map, Legend, Scale Bar, Map Scale and North Arrow (with the Rotate button): checked, it is on the map.  The list stays open, and the phone remembers the choices.\n' +
   '  Settings > Legend: tap its name (not its check box) to open a list with a check box for every layer, All On and All Off.  An unchecked layer is out of the legend and off the map; checked again, it is back at its place and turned on.\n' +
   '  The Locator Map is a small map of the whole area; the red box is the part on the screen.  Tap in it, or drag the box, to move the map.  Its gray bar moves it (a double-tap puts it back), and the arrow folds it away.\n' +
-  '  Settings > Map Tips (only when a layer has them): with no tool on, tap a road, a trail or a point, and a small box shows a few of its fields, for example the street name.  ' +
+  '  Settings > Map Tips (only when a layer has them): with no tool on, tap a road, a trail or a point, and a small box shows a few of its fields, for example the street name.  A point, such as an intersection, comes before the road it is on.  ' +
   'It goes at the next touch.  Map Tips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
   'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
-  '  How to Use Program: this help.\n' +
   '  ID: choose it, then tap near a road or a point, or inside a polygon, to see its record; for a polygon the area calculated from its shape comes first.  Tap the heading Field or Value to sort the list: increasing, decreasing, then the file\'s order.  Copy puts the whole list on the clipboard, to paste into a message or a spreadsheet.  Close keeps ID on for the next tap; Cancel, or Tools > ID again, stops it.\n' +
   '  Find > Lat-Lon…: type a latitude and longitude (or paste ones copied in Google Maps); Go to centers the map there with a yellow dot.\n' +
   '  Find > Address…: type a house number and street (for example 25 Main St), and a comma and the town if needed; a red dot marks the number on the street.\n' +
@@ -93,7 +93,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261229:13.2';
+const PUBLISHED = '20261229:13.3';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -115,7 +115,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=82', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=83', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1943,7 +1943,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=82', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=83', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -4922,7 +4922,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=82');
+    const m = await import('./testhooks.js?v=83');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
