@@ -8,11 +8,11 @@
 // The map image is drawn by a Web Worker (worker.js), OVERSCAN of the map size larger on every
 // side, so dragging shows real map at the edges; the old image is shown moved/scaled meanwhile.
 
-import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=78';
-import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=78';
-import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=78';
-import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=78';
-import { screenCanvas, pagePdf } from './savepdf.js?v=78';
+import { parseConfig, CONFIG_FILE_NAME, cssColor, parseSuffixCsv, applySuffix, fullToSuffix, inScaleRange, sortRecordRows } from './config.js?v=79';
+import { pickFolder, folderFromFileList, storedFolder, canPickFolder, readText, findShapeFile, sampleFolder } from './sources.js?v=79';
+import { geodeticDistance, geodeticAzimuth, quadrantBearing } from './geo.js?v=79';
+import { polygonAreaSqMeters, areaText, featureAreaSqMeters, featureAreaText, parseLatLon, MAX_LAT, MIN_WEST, MAX_WEST } from './areatools.js?v=79';
+import { screenCanvas, pagePdf } from './savepdf.js?v=79';
 
 const MARGIN_MM = 6;
 const MAX_ZOOM = 2 ** 20;
@@ -41,18 +41,15 @@ const HELP_TEXT =
   'Follow my location (in Tools): keeps the map centered on you as you move, at the scale on the screen.  Dragging the map (or going to another place) pauses it; ' +
   'tap the round button to follow again.  Zooming does not pause it.  Choose it again to stop.  ' +
   'The screen stays on if the phone allows it; following stops while the phone is locked or another app is in front.\n' +
-  'Tools ▾ opens a list (Measure, Find, Show, Route and MapTips open their own entries below them):\n' +
-  '  Measure > Distance: tap the points one after another; the distances are listed in feet and miles.  ' +
-  'A + crosshair marks the middle of the map: drag the map to put it on the next spot, and the green box shows the distance and bearing to it.  ' +
-  'Done finishes a line (the next tap starts a new one); finished lines stay on the map and are listed as Line 1, Line 2 ...  End stops Distance and removes them.  ' +
-  'With a contour layer, Profile (under End) shows the heights along the line, read where it crosses the contours, in a panel at the bottom: ' +
-  'the lowest and highest point, the climb, the descent and the steepest slope (over 20 ft or more).  A finger on the chart shows the height there and a red dot on the map line; ' +
-  'a dashed stretch crosses the same contour twice (the hilltop or hollow between is not known).  Save CSV downloads the points.\n' +
-  '  Measure > Area by polygon: tap the corners of an area; it is shaded and its perimeter and area are shown in feet, square feet, acres and square miles.  ' +
-  'The green box shows them with the crosshair as the next corner.  Done finishes the area; finished areas stay, listed as Area 1, Area 2 ...  End stops it and removes them.\n' +
+  'Tools ▾ opens a list (Find, Show, Measure and MapTips, and Route in Find, open their own entries below them):\n' +
+  '  Find > Lat-Lon…: type a latitude and longitude (or paste ones copied in Google Maps); Go to centers the map there with a yellow dot.\n' +
   '  Find > Address…: type a house number and street (for example 25 Main St), and a comma and the town if needed; a red dot marks the number on the street.\n' +
   '  Find > Street…, Intersection…: type a name (or two names separated by & for where they meet), then pick one of the matches.\n' +
-  '  Find > Lat-Lon…: type a latitude and longitude (or paste ones copied in Google Maps); Go to centers the map there with a yellow dot.\n' +
+  '  Find > Route > Start-Stop: tap the start, then the stop; the fastest route is drawn and its streets are listed in miles.  ' +
+  'The next tap starts another route; every route found is listed.\n' +
+  '  Find > Route > Multi-Stop: tap the start, then each stop; each stop adds a leg, listed after a line with the running total.  Done finishes the route.\n' +
+  '  For both, Export to Google (under the list) opens the route as Google Maps driving directions; End stops the tool; ✕ removes the route.  ' +
+  'The road network is downloaded the first time a Route or time tool is chosen.\n' +
   '  Show > What\'s Here: then tap a spot on the map; the street, parcel, building, town, zones and height there are listed, also from layers that are turned off.  ' +
   'Tap your blue location dot to see what is where you are.  It stays on for the next tap; Cancel in the list ends it.\n' +
   '  Show > Lat-Lon: then tap a spot on the map; its latitude and longitude show at the top of the map and are copied (to paste into Find > Lat-Lon or Google Maps).  ' +
@@ -64,11 +61,14 @@ const HELP_TEXT =
   '  Show > Area within time limit: tap a starting point, then type minutes of driving (for example 5, 10, 15): the roads you can reach in each time are shaded.\n' +
   '  Show > Area by time rings: tap a starting point, then tick 5 to 10 and/or 10 to 15 minutes: only the roads you first reach in that time are shaded.  ' +
   'Both list the miles of road; another tap replaces the area, End stops the tool and ✕ removes the area.\n' +
-  '  Route > Start-Stop: tap the start, then the stop; the fastest route is drawn and its streets are listed in miles.  ' +
-  'The next tap starts another route; every route found is listed.\n' +
-  '  Route > Multi-Stop: tap the start, then each stop; each stop adds a leg, listed after a line with the running total.  Done finishes the route.\n' +
-  '  For both, Export to Google (under the list) opens the route as Google Maps driving directions; End stops the tool; ✕ removes the route.  ' +
-  'The road network is downloaded the first time a Route or time tool is chosen.\n' +
+  '  Measure > Distance: tap the points one after another; the distances are listed in feet and miles.  ' +
+  'A + crosshair marks the middle of the map: drag the map to put it on the next spot, and the green box shows the distance and bearing to it.  ' +
+  'Done finishes a line (the next tap starts a new one); finished lines stay on the map and are listed as Line 1, Line 2 ...  End stops Distance and removes them.  ' +
+  'With a contour layer, Profile (under End) shows the heights along the line, read where it crosses the contours, in a panel at the bottom: ' +
+  'the lowest and highest point, the climb, the descent and the steepest slope (over 20 ft or more).  A finger on the chart shows the height there and a red dot on the map line; ' +
+  'a dashed stretch crosses the same contour twice (the hilltop or hollow between is not known).  Save CSV downloads the points.\n' +
+  '  Measure > Area by polygon: tap the corners of an area; it is shaded and its perimeter and area are shown in feet, square feet, acres and square miles.  ' +
+  'The green box shows them with the crosshair as the next corner.  Done finishes the area; finished areas stay, listed as Area 1, Area 2 ...  End stops it and removes them.\n' +
   '  MapTips (only when a layer has them): with no tool on, tap a road or a point, or inside a flood zone or conserved area, and a small box shows a few of its fields, for example the street name.  ' +
   'It goes at the next touch.  MapTips lists those layers: tap one to turn its MapTips off or on, or All On, All Off.  ' +
   'The speech bubble after the layer\'s check box in the legend does the same (gold: on; white with a red slash: off).\n' +
@@ -90,7 +90,7 @@ const $ = (id) => document.getElementById(id);
 // The release number: the ?v=N this file was loaded with (tools/set-version.ps1 raises it); only for loading new files.  The end of the help shows PUBLISHED.
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 // When this release was published, YYYYMMDD:HH (written by tools/set-version.ps1): the version people see.
-const PUBLISHED = '20261228:16';
+const PUBLISHED = '20261229:07';
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const ui = {
@@ -110,7 +110,7 @@ const ui = {
 };
 
 // ---- Worker requests ----
-const worker = new Worker(new URL('./worker.js?v=78', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=79', import.meta.url), { type: 'module' });
 const pending = new Map();
 let nextId = 1;
 worker.onmessage = (e) => {
@@ -1834,7 +1834,7 @@ const routePending = new Map();
 let routeNextId = 1;
 function routeRequest(type, payload) {
   if (!routeWorker) {
-    routeWorker = new Worker(new URL('./routeworker.js?v=78', import.meta.url), { type: 'module' });
+    routeWorker = new Worker(new URL('./routeworker.js?v=79', import.meta.url), { type: 'module' });
     routeWorker.onmessage = (e) => {
       const m = e.data, p = routePending.get(m.id);
       if (!p) return;
@@ -4043,7 +4043,7 @@ document.addEventListener('visibilitychange', () => {
 });
 $('btnFollow').onclick = () => { closeToolsMenu(); toggleFollow(); };
 
-// ---- Tools: the drop-down list of ID, Find, Route, Measure, Bookmarks, Markups and the help ----
+// ---- Tools: the drop-down list of ID, Find (with Route), Show, Measure, Bookmarks, Markups and the help ----
 function openToolsMenu() {
   closeBookmarkMenu();
   ui.toolsMenu.hidden = false;
@@ -4058,7 +4058,7 @@ ui.tools.onclick = () => {
   if (ui.toolsMenu.hidden && ui.bmMenu.hidden) openToolsMenu();
   else { closeToolsMenu(); closeBookmarkMenu(); }
 };
-// Measure, Find, Show, Route and MapTips: a tap opens (or closes) its entries below it;
+// Find (with Route in it), Show, Measure and MapTips: a tap opens (or closes) its entries below it;
 // only one is open at a time, besides the list it is inside.
 for (const w of ui.toolsMenu.querySelectorAll('.subWrap')) {
   const head = w.querySelector('.subHead');
@@ -4653,7 +4653,7 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (local && params.has('testdata')) {
-    const m = await import('./testhooks.js?v=78');
+    const m = await import('./testhooks.js?v=79');
     m.install({ openFolder, request, routeRequest, getState, setView, invalidate });
     return;
   }
