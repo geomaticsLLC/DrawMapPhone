@@ -10,9 +10,9 @@
 // Coordinates follow the desktop DrawMap: X = Lon, Y = Lat; Shape files in UTM are converted
 // with the zone from the .PRJ file (zone 19 if none); a pair is UTM when Y > 90 and |X| > 180.
 
-import { numberOf, normalizeValue, applyFormat } from './config.js?v=80';
-import { featureAreaSqMeters, featureAreaText } from './areatools.js?v=80';
-import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=80';
+import { numberOf, normalizeValue, applyFormat } from './config.js?v=81';
+import { featureAreaSqMeters, featureAreaText } from './areatools.js?v=81';
+import { utmZoneFromPrj, utmToLatLon, latLonToUtm, isUtm, isWebMercatorPrj, webMercatorToLatLon, latLonToWebMercator, transverseMercatorFromPrj, tmToLatLon, latLonToTm } from './geo.js?v=81';
 
 const WHOLE_WORLD = { minX: -180, minY: -90, maxX: 180, maxY: 90 };
 const CHUNK = 8 * 1024 * 1024;          // Bytes read from a Shape file at a time.
@@ -218,7 +218,7 @@ const LINE_TYPES = [3, 13, 23, 5, 15, 25];
 
 // ======================================================================================
 // load
-// Files on the web: the layers with a big Shape file (over LATER_BYTES: the Maine roads, contours, flood zones and conserved lands) come after the others.
+// Files on the web: the layers with a big Shape file (over LATER_BYTES: the Maine roads and contours) come after the others.
 // 'loaded' is sent as soon as the small ones are read, with the big ones empty and marked pending, so the map shows early;
 // 'layerLoaded' follows for each big one ('layerFailed' if it cannot be read).  The map frame is then that of the small
 // layers: the big ones must lie inside it, as in the Maine data, where the towns cover the whole state.

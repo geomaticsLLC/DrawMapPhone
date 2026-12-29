@@ -3,7 +3,7 @@
 DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMapPhone/?data=maine
 
 It is the [DrawMapWeb web page](https://github.com/geomaticsLLC/DrawMapWeb) made for touch screens. It draws the
-same layers in the same order, except the lakes, rivers, small streams, sea level rise, hurricane surge, crashes and daily traffic, with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Route).
+roads, intersections, contours, trails and towns (not the other layers of the web page), with the same `DrawMap_LinesAndPoints.cfg` settings (symbols, fill colors, Find, Route).
 The point symbols (`LAYERn_SYMBOL_TYPE`) are `DOT`, `SQUARE`, `TRIANGLE`, `DIAMOND`, `CROSS` and `STAR`.
 
 Points, lines and polygons can be colored by the value of a .DBF field, with single values or with
@@ -44,7 +44,7 @@ All the rules are in the [DrawMapWeb README](https://github.com/geomaticsLLC/Dra
 | Elevation profile | With a contour layer (a layer with `LAYERn_INDEX_FIELD`, such as the Biddeford 2 ft contours in the Maine map; zoom in to 1" = 400 ft or closer to see them), Distance has a **Profile** button under **End**. It shows the heights along the line in a panel at the bottom of the map, read where the line crosses the contours: the lowest and highest point, the climb, the descent and the steepest slope (over 20 ft or more). A finger on the chart shows the height there and a red dot on the map line; a dashed stretch crosses the same contour twice. **Save CSV…** downloads the points. |
 | Measure an area | **Tools** → **Measure** → **Area by Polygon**, then tap the corners. The area is shaded, and its perimeter and area are shown in feet, square feet, acres and square miles; the pale green box shows them with the crosshair as the next corner. **Done** finishes the area; **End** turns it off. |
 | Open Google Maps here | **Tools** → **Show** → **Google** → **Map**: Google Maps opens at the center of the map, at about the same scale. |
-| See what is at a spot | **Tools** → **Show** → **What's Where**, then tap a spot: a list shows the latitude and longitude, the height (where there are contours), the nearest street and the nearest part of the Riverwalk and Eastern Trail within 500 feet with their distances, and the parcel (address, map-block-lot number, zone and calculated area), building, flood zone, conserved land, general zone and town the spot is in. It ends with the layers that have nothing there. Layers that are turned off are listed too; point layers are not. A yellow dot marks the spot. To see what is where you are, use **Show my GPS location** and tap the blue dot. The list is along the bottom of the map, or along the top after a tap in the lower half. It stays on for the next tap; **Cancel** in the list ends it. |
+| See what is at a spot | **Tools** → **Show** → **What's Where**, then tap a spot: a list shows the latitude and longitude, the height (where there are contours), the nearest street and the nearest part of the Riverwalk and Eastern Trail within 500 feet with their distances, and the town the spot is in. It ends with the layers that have nothing there. Layers that are turned off are listed too; point layers are not. A yellow dot marks the spot. To see what is where you are, use **Show my GPS location** and tap the blue dot. The list is along the bottom of the map, or along the top after a tap in the lower half. It stays on for the next tap; **Cancel** in the list ends it. |
 | Elevation | With a contour layer (such as the Biddeford 2 ft contours in the Maine map): **Tools** → **Show** → **Elevation**, then tap a spot. Its height, worked out from the nearest contours around it, shows at the top of the map, for example `about 41.3 ft (between the 40 and 42 ft contours)`; a yellow dot marks the spot. It works at any zoom, also when the contours are not drawn. Outside the contours the height is not known. It stays on for the next tap; **Cancel** in that box ends it. |
 | Street View | **Tools** → **Show** → **Google** → **Street View**, then tap a street: Google Street View opens (in a new tab, or the Google Maps app) at the point on the street nearest the tap. It stays on for the next tap (it has a check mark in the list); choose it again to stop. A tap away from every street says so in the status bar. Some browsers (Safari on the iPhone) hold the new tab back, because finding the street takes a moment after the tap; then an **Open Street View** button shows under the prompt, and tapping it opens Street View there. Only that point is sent to Google. |
 | Turn a layer off or on | Tap its row in the legend (the check box shows whether it is drawn). ID ignores layers that are off. |
@@ -96,8 +96,8 @@ color with a gap in the line (`ON_LINE`: in every line; `ABOVE`: the default).
 whose value is in its ranges, as in the DrawMapWeb web page.
 
 MapTips (`LAYERn_MAPTIP`): on a computer the box with a feature's fields shows when the mouse rests
-on it; the phone has no mouse, so a tap shows it. With no tool on, tap a road or a
-point of a layer with MapTips, or anywhere inside a flood zone or conserved area: a small box shows the fields, for example `MAIN ST`. Its text is small (72% of the other text), so the box covers little of the map; a long text goes on over more lines. A finger is not as
+on it; the phone has no mouse, so a tap shows it. With no tool on, tap a road, a trail or a
+point of a layer with MapTips: a small box shows the fields, for example `MAIN ST`. Its text is small (72% of the other text), so the box covers little of the map; a long text goes on over more lines. A finger is not as
 exact as a mouse, so a tap reaches at least 4 mm on the screen (or 10 feet on the ground, if that is farther). It goes at
 the next touch or when the map moves; a double-tap still zooms in. **Tools → Settings… → Map Tips…** (there only
 when a layer has `LAYERn_MAPTIP`) lists those layers with a check mark for each one that is on, and
@@ -121,30 +121,23 @@ NAD_1983_StatePlane_Maine_West_FIPS_1802_Feet) are drawn; the projection is read
 
 ## Layer numbers and order
 
-The Maine map has 13 layers, in the same order as DrawMapPC and DrawMapWeb. The first is drawn on top and is the first row of the legend:
-geodetic control points (LAYER1), parcel numbers (2), intersections (3), roads (4), contours (5), Riverwalk and Eastern Trail (6),
-Clifford Park trails (7), buildings (8), parcels (9), flood zones (10), conserved lands (11), general zones (12) and towns (13).
-The numbers differ from the other two apps, which have 20 layers, so go by the Shape file's name when you copy a setting.
+The Maine map has 6 layers, in the same order as DrawMapPC and DrawMapWeb. The first is drawn on top and is the first row of the legend:
+intersections (LAYER1), roads (2), contours (3), Riverwalk and Eastern Trail (4), Clifford Park trails (5) and towns (6).
+The numbers differ from the other two apps, which have more layers, so go by the Shape file's name when you copy a setting.
 
 ## Riverwalk and Eastern Trail
 
-The trails in Biddeford (LAYER6) are brown lines. The MapTip shows the branch.
-
-## Flood zones and conserved lands
-
-The Maine map has the FEMA flood zones (LAYER10) and the conserved lands (LAYER11) of the whole state, with the same colors and MapTips as
-DrawMapPC and DrawMapWeb. They lie under the parcels, which are outlines here and hide nothing. Tap a layer's check box in the legend to turn it off.
-The flood zones are a general picture, not an official flood determination: use the FEMA map for that.
+The trails in Biddeford (LAYER4) are brown lines. The MapTip shows the branch.
 
 ## Data
 
 This site has no map data of its own. `?data=maine` reads the files published with the DrawMapWeb
 page (`DrawMapWeb/data/maine/`; this site's `data/maine/files.json`, written by
 `tools\make-manifest.ps1`, lists them with their addresses there), so both sites always show the
-same data: update the data there only, then run `tools\make-manifest.ps1` here. The phone downloads the .shp files (218 MB for Maine, about 100 MB as
+same data: update the data there only, then run `tools\make-manifest.ps1` here. The phone downloads the .shp files (136 MB for Maine, about 70 MB as
 GitHub sends them compressed), so Wi-Fi is better than a cellular connection the first time. The .shx files are not used.
 
-The map shows as soon as the small layers are read (about 6 MB). The layers with a .shp file over 8 MB (the roads, the flood zones, the conserved lands and the
+The map shows as soon as the small layers are read (about 4 MB). The layers with a .shp file over 8 MB (the roads and the
 Biddeford contours) follow one after the other while the map can already be used: the status bar says `loading...` for them,
 and Elevation and Profile turn on when the contours are there. A tool that needs such a layer (**Find** → **Street…** or **Address…**) waits
 for it. These big layers must lie inside the area of the small ones, which sets the full map view.
@@ -160,7 +153,7 @@ written by the Windows DrawMap, so the roads .dbf file is not downloaded to draw
 The one file kept here is `data/maine/DrawMap_LinesAndPoints.txt`: it wins over the DrawMapWeb copy,
 so the phone's settings can differ from the web page's. Like that copy it has a commented-out stub
 line (starting with an apostrophe) for each newer setting, for most layers, for example
-`'LAYER3_MAPTIP_FORMAT={RD1} & {RD2}`, `'LAYER3_MIN_SCALE=` and `'LAYER3_MAX_SCALE=`; they change
+`'LAYER1_MAPTIP_FORMAT={RD1} & {RD2}`, `'LAYER1_MIN_SCALE=` and `'LAYER1_MAX_SCALE=`; they change
 nothing until the apostrophe is removed and a value filled in. The phone has no Counts within a box,
 so it reads the `COUNT_GROUP` and `COUNT_SUM` stubs but does not use them. After changing the file,
 run `tools\make-manifest.ps1` and publish.
