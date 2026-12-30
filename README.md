@@ -1,5 +1,18 @@
 # DrawMapPhone
 
+## Web addresses
+
+| App | Address | Code |
+|---|---|---|
+| **DrawMapWeb**: Maine map, for a computer | https://geomaticsllc.github.io/DrawMapWeb/?data=maine | https://github.com/geomaticsLLC/DrawMapWeb |
+| **DrawMapPhone** (this one): Maine map, for a phone or tablet | https://geomaticsllc.github.io/DrawMapPhone/?data=maine | https://github.com/geomaticsLLC/DrawMapPhone |
+| **DrawMapWeb_Names**: US first names, for a computer | https://geomaticsllc.github.io/DrawMapWeb_Names/?data=us | https://github.com/geomaticsLLC/DrawMapWeb_Names |
+| **DrawMapPhone_Names**: US first names, for a phone or tablet | https://geomaticsllc.github.io/DrawMapPhone_Names/?data=us | https://github.com/geomaticsLLC/DrawMapPhone_Names |
+
+Keep the `?data=` part: it chooses the map. DrawMapPC and DrawMapPC_Names are Windows programs and have no web address.
+
+## About DrawMapPhone
+
 DrawMap for phones and tablets: https://geomaticsllc.github.io/DrawMapPhone/?data=maine
 
 It is the [DrawMapWeb web page](https://github.com/geomaticsLLC/DrawMapWeb) made for touch screens. It draws the
